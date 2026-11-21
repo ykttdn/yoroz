@@ -46,6 +46,9 @@ export const transactions = sqliteTable('transactions', {
     columns: [table.userId, table.categoryId, table.kind],
     foreignColumns: [categories.userId, categories.id, categories.kind],
   }),
+  // Indexed so that deleteCategory doesn't scan the transactions, neither when it takes them out of the category nor
+  // when SQLite checks the foreign key on deleting the category
+  index('transactions_user_id_category_id_kind').on(table.userId, table.categoryId, table.kind),
   index('transactions_user_occurred_at').on(table.userId, table.occurredAt),
   check('transactions_kind_check', sql`${table.kind} IN ('expense', 'income')`),
   check('transactions_amount_check', sql`${table.amount} > 0`),

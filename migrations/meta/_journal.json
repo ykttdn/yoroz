@@ -36,6 +36,13 @@
       "when": 1795260728846,
       "tag": "0004_category_kind_foreign_key",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1795260734099,
+      "tag": "0005_transactions_category_foreign_key_index",
+      "breakpoints": true
     }
   ]
 }

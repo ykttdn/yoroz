@@ -1,0 +1,1 @@
+CREATE INDEX `transactions_user_id_category_id_kind` ON `transactions` (`user_id`,`category_id`,`kind`);
