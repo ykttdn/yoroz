@@ -21,7 +21,7 @@ export const categories = sqliteTable('categories', {
   name: text().notNull(),
   kind: text({ enum: ['expense', 'income'] }).notNull(),
 }, table => [
-  unique('categories_user_id_id_unique').on(table.userId, table.id),
+  unique('categories_user_id_id_kind_unique').on(table.userId, table.id, table.kind),
   unique('categories_user_id_kind_name_unique').on(table.userId, table.kind, table.name),
   check('categories_kind_check', sql`${table.kind} IN ('expense', 'income')`),
 ])
@@ -43,8 +43,8 @@ export const transactions = sqliteTable('transactions', {
     .$onUpdate(() => new Date()),
 }, table => [
   foreignKey({
-    columns: [table.userId, table.categoryId],
-    foreignColumns: [categories.userId, categories.id],
+    columns: [table.userId, table.categoryId, table.kind],
+    foreignColumns: [categories.userId, categories.id, categories.kind],
   }),
   index('transactions_user_occurred_at').on(table.userId, table.occurredAt),
   check('transactions_kind_check', sql`${table.kind} IN ('expense', 'income')`),
