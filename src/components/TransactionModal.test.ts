@@ -12,7 +12,7 @@ const addedTransaction = { id: 1, occurredAt: '2026-08-31T15:00:00.000Z', kind: 
 
 // 1 a.m. on October 1 in Japan time, while it is still September in UTC
 const transactionToEdit: Transaction = {
-  id: 9, occurredAt: '2026-09-30T16:00:00.000Z', kind: 'expense', amount: 9999, memo: '編集前のテストメモ',
+  id: 9, occurredAt: '2026-09-30T16:00:00.000Z', kind: 'expense', amount: 9999, categoryId: null, memo: '編集前のテストメモ',
 }
 
 const mountTransactionModal = (props: { transaction?: Transaction } = {}) =>

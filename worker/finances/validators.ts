@@ -41,6 +41,7 @@ const OCCURRED_AT_FORMAT_ERROR = 'occurredAt must be a UTC timestamp on the minu
 const OCCURRED_AT_YEAR_ERROR = `occurredAt must be in the years ${MIN_YEAR} to ${MAX_YEAR} in Japan time`
 const KIND_ERROR = 'kind must be expense or income'
 const AMOUNT_ERROR = `amount must be an integer from 1 to ${MAX_AMOUNT}`
+const CATEGORY_ID_ERROR = 'categoryId must be a category ID or null'
 
 export const transactionBodyValidator = zValidator('json',
   z.object({
@@ -52,6 +53,10 @@ export const transactionBodyValidator = zValidator('json',
     amount: z.int({ error: AMOUNT_ERROR })
       .positive({ error: AMOUNT_ERROR })
       .max(MAX_AMOUNT, { error: AMOUNT_ERROR }),
+    categoryId: z.int({ error: CATEGORY_ID_ERROR })
+      .positive({ error: CATEGORY_ID_ERROR })
+      .nullable()
+      .default(null),
     memo: z.string({ error: 'memo must be a string' })
       .max(MAX_MEMO_LENGTH, { error: `memo must be at most ${MAX_MEMO_LENGTH} characters` })
       .default(''),

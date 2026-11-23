@@ -40,6 +40,31 @@ const insertCategory = async (userId: number, name: string, kind: 'expense' | 'i
   return category.id
 }
 
+const unavailableCategories: [string, (userId: number, kind: 'expense' | 'income') => Promise<number>][] = [
+  [
+    'a category of the other kind',
+    (userId, kind) => insertCategory(userId, 'Test category A', kind === 'expense' ? 'income' : 'expense'),
+  ],
+  [
+    'a category of another user',
+    async (_, kind) => {
+      const [other] = await db
+        .insert(users)
+        .values({ googleSub: 'other@example.com', email: 'other@example.com', name: 'other@example.com' })
+        .returning({ id: users.id })
+      return insertCategory(other.id, 'Test category A', kind)
+    },
+  ],
+  [
+    'a category that was deleted',
+    async (userId, kind) => {
+      const categoryId = await insertCategory(userId, 'Test category A', kind)
+      await db.delete(categories).where(eq(categories.id, categoryId))
+      return categoryId
+    },
+  ],
+]
+
 const malformedIds: [string, (id: number) => string][] = [
   ['a word', () => 'abc'],
   ['a hex', id => `0x${id.toString(16)}`],
@@ -55,18 +80,20 @@ describe('/api/finances', () => {
   })
 
   describe('GET /api/finances/transactions', () => {
-    it('returns a transaction with its time in UTC', async () => {
+    it('returns a transaction with its time in UTC and its category', async () => {
       const alice = await signedInUser('alice@example.com')
+      const categoryId = await insertCategory(alice.id, 'Test category A', 'income')
       const transactionId = await insertTransaction(
-        alice.id, '2026-09-01T01:00:00.000Z', { kind: 'income', amount: 300000, memo: 'Salary' },
+        alice.id, '2026-09-01T01:00:00.000Z', { kind: 'income', amount: 300000, categoryId, memo: 'Salary' },
       )
 
       const res = await transactionsApi(alice).$get({ query: { month: '2026-09' } })
 
       expect(res.status).toBe(200)
-      expect(await res.json()).toEqual([
-        { id: transactionId, occurredAt: '2026-09-01T01:00:00.000Z', kind: 'income', amount: 300000, memo: 'Salary' },
-      ])
+      expect(await res.json()).toEqual([{
+        id: transactionId, occurredAt: '2026-09-01T01:00:00.000Z', kind: 'income', amount: 300000, categoryId,
+        memo: 'Salary',
+      }])
     })
 
     it('returns the transactions newest first', async () => {
@@ -135,7 +162,9 @@ describe('/api/finances', () => {
   })
 
   describe('POST /api/finances/transactions', () => {
-    const body = { occurredAt: '2026-09-27T01:30:00.000Z', kind: 'expense' as const, amount: 1200, memo: 'Lunch' }
+    const body = {
+      occurredAt: '2026-09-27T01:30:00.000Z', kind: 'expense' as const, amount: 1200, categoryId: null, memo: 'Lunch',
+    }
 
     it('creates a transaction for the signed-in user', async () => {
       const alice = await signedInUser('alice@example.com')
@@ -149,9 +178,30 @@ describe('/api/finances', () => {
       expect(await list.json()).toEqual([created])
     })
 
+    it('puts the transaction in a category of the same kind', async () => {
+      const alice = await signedInUser('alice@example.com')
+      const categoryId = await insertCategory(alice.id, 'Test category A', 'expense')
+      const json = { ...body, categoryId }
+
+      const res = await transactionsApi(alice).$post({ json })
+
+      expect(res.status).toBe(201)
+      expect(await res.json()).toEqual({ id: expect.any(Number), ...json })
+    })
+
+    it('leaves the transaction without a category when categoryId is left out', async () => {
+      const alice = await signedInUser('alice@example.com')
+      const json = { occurredAt: body.occurredAt, kind: body.kind, amount: body.amount, memo: body.memo }
+
+      const res = await transactionsApi(alice).$post({ json })
+
+      expect(res.status).toBe(201)
+      expect(await res.json()).toEqual({ id: expect.any(Number), ...body, categoryId: null })
+    })
+
     it('leaves the memo empty when it is left out', async () => {
       const alice = await signedInUser('alice@example.com')
-      const json = { occurredAt: body.occurredAt, kind: body.kind, amount: body.amount }
+      const json = { occurredAt: body.occurredAt, kind: body.kind, amount: body.amount, categoryId: body.categoryId }
 
       const res = await transactionsApi(alice).$post({ json })
 
@@ -161,13 +211,14 @@ describe('/api/finances', () => {
 
     it('ignores the keys it does not accept', async () => {
       const alice = await signedInUser('alice@example.com')
-      // No category has this ID, so inserting it would break the foreign key
-      const json = { ...body, categoryId: 1 }
+      const json = { ...body, id: 999_999 }
 
       const res = await transactionsApi(alice).$post({ json })
 
       expect(res.status).toBe(201)
-      expect(await res.json()).toEqual({ id: expect.any(Number), ...body })
+      const created = await res.json()
+      expect(created).toEqual({ id: expect.any(Number), ...body })
+      expect(created).not.toMatchObject({ id: 999_999 })
     })
 
     it('accepts the largest amount', async () => {
@@ -214,6 +265,8 @@ describe('/api/finances', () => {
       ['a fractional amount', { ...body, amount: 1.5 }, 'amount must be an integer from 1 to 1000000'],
       ['an amount over the limit', { ...body, amount: 1_000_001 }, 'amount must be an integer from 1 to 1000000'],
       ['an amount as a string', { ...body, amount: '1200' }, 'amount must be an integer from 1 to 1000000'],
+      ['a zero categoryId', { ...body, categoryId: 0 }, 'categoryId must be a category ID or null'],
+      ['a categoryId as a string', { ...body, categoryId: '1' }, 'categoryId must be a category ID or null'],
       ['a memo that is not a string', { ...body, memo: 1 }, 'memo must be a string'],
       ['a memo over the limit', { ...body, memo: 'a'.repeat(201) }, 'memo must be at most 200 characters'],
     ])('rejects %s', async (_, json, error) => {
@@ -227,14 +280,38 @@ describe('/api/finances', () => {
       const list = await transactionsApi(alice).$get({ query: { month: '2026-09' } })
       expect(await list.json()).toEqual([])
     })
+
+    it('does not report a user missing from the database as an unavailable category', async () => {
+      const alice = await signedInUser('alice@example.com')
+      await db.delete(users).where(eq(users.id, alice.id))
+
+      const res = await transactionsApi(alice).$post({ json: body })
+
+      expect(res.status).toBe(500)
+    })
+
+    it.each(unavailableCategories)('rejects %s without creating the transaction', async (_, insertUnavailable) => {
+      const alice = await signedInUser('alice@example.com')
+      const json = { ...body, categoryId: await insertUnavailable(alice.id, body.kind) }
+
+      const res = await transactionsApi(alice).$post({ json })
+
+      expect(res.status).toBe(409)
+      expect(await res.json()).toEqual({ error: 'No category of the same kind has this ID' })
+      const list = await transactionsApi(alice).$get({ query: { month: '2026-09' } })
+      expect(await list.json()).toEqual([])
+    })
   })
 
   describe('PUT /api/finances/transactions/:id', () => {
-    const body = { occurredAt: '2026-09-28T03:00:00.000Z', kind: 'income' as const, amount: 5000, memo: 'Refund' }
+    const body = {
+      occurredAt: '2026-09-28T03:00:00.000Z', kind: 'income' as const, amount: 5000, categoryId: null, memo: 'Refund',
+    }
 
     it('replaces the transaction with the body', async () => {
       const alice = await signedInUser('alice@example.com')
-      const transactionId = await insertTransaction(alice.id, '2026-09-27T01:30:00.000Z', { memo: 'Lunch' })
+      const categoryId = await insertCategory(alice.id, 'Test category A', 'expense')
+      const transactionId = await insertTransaction(alice.id, '2026-09-27T01:30:00.000Z', { categoryId, memo: 'Lunch' })
 
       const res = await transactionsApi(alice)[':id'].$put({ param: { id: String(transactionId) }, json: body })
 
@@ -262,10 +339,36 @@ describe('/api/finances', () => {
       expect(row.updatedAt.getTime()).toBeGreaterThan(insertedAt.getTime())
     })
 
+    it('puts the transaction in a category of the same kind', async () => {
+      const alice = await signedInUser('alice@example.com')
+      const categoryId = await insertCategory(alice.id, 'Test category A', 'income')
+      const transactionId = await insertTransaction(alice.id, '2026-09-27T01:30:00.000Z')
+      const json = { ...body, categoryId }
+
+      const res = await transactionsApi(alice)[':id'].$put({ param: { id: String(transactionId) }, json })
+
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({ id: transactionId, ...json })
+    })
+
+    it('takes the transaction out of its category when categoryId is left out', async () => {
+      const alice = await signedInUser('alice@example.com')
+      const categoryId = await insertCategory(alice.id, 'Test category A', 'income')
+      const transactionId = await insertTransaction(
+        alice.id, '2026-09-27T01:30:00.000Z', { kind: 'income', categoryId },
+      )
+      const json = { occurredAt: body.occurredAt, kind: body.kind, amount: body.amount, memo: body.memo }
+
+      const res = await transactionsApi(alice)[':id'].$put({ param: { id: String(transactionId) }, json })
+
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({ id: transactionId, ...body, categoryId: null })
+    })
+
     it('empties the memo when it is left out', async () => {
       const alice = await signedInUser('alice@example.com')
       const transactionId = await insertTransaction(alice.id, '2026-09-27T01:30:00.000Z', { memo: 'Lunch' })
-      const json = { occurredAt: body.occurredAt, kind: body.kind, amount: body.amount }
+      const json = { occurredAt: body.occurredAt, kind: body.kind, amount: body.amount, categoryId: body.categoryId }
 
       const res = await transactionsApi(alice)[':id'].$put({ param: { id: String(transactionId) }, json })
 
@@ -321,6 +424,20 @@ describe('/api/finances', () => {
 
       expect(res.status).toBe(400)
       expect(await res.json()).toEqual({ error: 'amount must be an integer from 1 to 1000000' })
+      const after = await transactionsApi(alice).$get({ query: { month: '2026-09' } })
+      expect(await after.json()).toEqual(await before.json())
+    })
+
+    it.each(unavailableCategories)('rejects %s and keeps the transaction', async (_, insertUnavailable) => {
+      const alice = await signedInUser('alice@example.com')
+      const transactionId = await insertTransaction(alice.id, '2026-09-27T01:30:00.000Z')
+      const json = { ...body, categoryId: await insertUnavailable(alice.id, body.kind) }
+      const before = await transactionsApi(alice).$get({ query: { month: '2026-09' } })
+
+      const res = await transactionsApi(alice)[':id'].$put({ param: { id: String(transactionId) }, json })
+
+      expect(res.status).toBe(409)
+      expect(await res.json()).toEqual({ error: 'No category of the same kind has this ID' })
       const after = await transactionsApi(alice).$get({ query: { month: '2026-09' } })
       expect(await after.json()).toEqual(await before.json())
     })

@@ -9,16 +9,16 @@ import type { Transaction } from '../types'
 import FinancesView from './FinancesView.vue'
 
 const expenseOnOctober1: Transaction = {
-  id: 4, occurredAt: '2026-10-01T01:00:00.000Z', kind: 'expense', amount: 4444, memo: 'テストメモ4',
+  id: 4, occurredAt: '2026-10-01T01:00:00.000Z', kind: 'expense', amount: 4444, categoryId: null, memo: 'テストメモ4',
 }
 const expenseOnSeptember2: Transaction = {
-  id: 3, occurredAt: '2026-09-02T00:30:00.000Z', kind: 'expense', amount: 3333, memo: 'テストメモ3',
+  id: 3, occurredAt: '2026-09-02T00:30:00.000Z', kind: 'expense', amount: 3333, categoryId: null, memo: 'テストメモ3',
 }
 const expenseOnSeptember1: Transaction = {
-  id: 2, occurredAt: '2026-09-01T03:30:00.000Z', kind: 'expense', amount: 2222, memo: 'テストメモ2',
+  id: 2, occurredAt: '2026-09-01T03:30:00.000Z', kind: 'expense', amount: 2222, categoryId: null, memo: 'テストメモ2',
 }
 const incomeAtStartOfSeptember: Transaction = {
-  id: 1, occurredAt: '2026-08-31T15:00:00.000Z', kind: 'income', amount: 1111, memo: '',
+  id: 1, occurredAt: '2026-08-31T15:00:00.000Z', kind: 'income', amount: 1111, categoryId: null, memo: '',
 }
 
 const stubTransactions = (transactions: Transaction[]) =>
