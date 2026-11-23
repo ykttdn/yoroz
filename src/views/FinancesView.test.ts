@@ -24,7 +24,28 @@ const incomeAtStartOfSeptember: Transaction = {
 const stubTransactions = (transactions: Transaction[]) =>
   vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json(transactions))
 
+const isCategoriesUrl = (url: unknown) => /\/api\/finances\/categories$/.test(String(url))
+
+// The transaction modal fetches the categories on mount, so those requests are answered with no categories, and the
+// others with the responses given, in order
+const stubResponsesBesideCategories = (...responses: (() => Promise<Response>)[]) => {
+  const remaining = [...responses]
+  return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    if (isCategoriesUrl(input)) {
+      return Response.json([])
+    }
+    const respond = remaining.shift()
+    if (!respond) {
+      throw new Error(`No response left for ${String(input)}`)
+    }
+    return respond()
+  })
+}
+
 const requestedUrls = (fetchSpy: ReturnType<typeof stubTransactions>) => fetchSpy.mock.calls.map(([url]) => String(url))
+
+const requestedTransactionUrls = (fetchSpy: ReturnType<typeof stubTransactions>) =>
+  requestedUrls(fetchSpy).filter(url => !isCategoriesUrl(url))
 
 const requestsAborted = (fetchSpy: ReturnType<typeof stubTransactions>) =>
   fetchSpy.mock.calls.map(([, init]) => init?.signal?.aborted)
@@ -264,10 +285,11 @@ describe('FinancesView', () => {
 
   it('fetches the month again once a transaction is added from the modal', async () => {
     // The responses carry no transactions, since only the requests and the closing of the modal are checked
-    const fetchSpy = vi.spyOn(globalThis, 'fetch')
-      .mockImplementationOnce(async () => Response.json([]))
-      .mockImplementationOnce(async () => new Response(null, { status: 201 }))
-      .mockImplementationOnce(async () => Response.json([]))
+    const fetchSpy = stubResponsesBesideCategories(
+      async () => Response.json([]),
+      async () => new Response(null, { status: 201 }),
+      async () => Response.json([]),
+    )
     const { wrapper } = await mountFinancesViewAt('/finances?month=2026-09')
 
     await getButtonByText(wrapper, '明細を追加').trigger('click')
@@ -275,7 +297,7 @@ describe('FinancesView', () => {
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 
-    expect(requestedUrls(fetchSpy)).toEqual([
+    expect(requestedTransactionUrls(fetchSpy)).toEqual([
       expect.stringContaining('/api/finances/transactions?month=2026-09'),
       expect.stringMatching(/\/api\/finances\/transactions$/),
       expect.stringContaining('/api/finances/transactions?month=2026-09'),
@@ -304,17 +326,18 @@ describe('FinancesView', () => {
 
   describe('editing from the menu', () => {
     it('fetches the month again and removes the modal once a transaction is edited from its menu', async () => {
-      const fetchSpy = vi.spyOn(globalThis, 'fetch')
-        .mockImplementationOnce(async () => Response.json([expenseOnSeptember2, expenseOnSeptember1]))
-        .mockImplementationOnce(async () => Response.json(expenseOnSeptember1))
-        .mockImplementationOnce(async () => Response.json([]))
+      const fetchSpy = stubResponsesBesideCategories(
+        async () => Response.json([expenseOnSeptember2, expenseOnSeptember1]),
+        async () => Response.json(expenseOnSeptember1),
+        async () => Response.json([]),
+      )
       const { wrapper } = await mountFinancesViewAt('/finances?month=2026-09')
 
       await getButtonByText(wrapper.get('#transaction-2-menu'), '編集').trigger('click')
       await wrapper.get('form').trigger('submit')
       await flushPromises()
 
-      expect(requestedUrls(fetchSpy)).toEqual([
+      expect(requestedTransactionUrls(fetchSpy)).toEqual([
         expect.stringContaining('/api/finances/transactions?month=2026-09'),
         expect.stringMatching(/\/api\/finances\/transactions\/2$/),
         expect.stringContaining('/api/finances/transactions?month=2026-09'),
@@ -323,13 +346,13 @@ describe('FinancesView', () => {
     })
 
     it('focuses the new menu button of an edited transaction once it moves to another day', async () => {
-      vi.spyOn(globalThis, 'fetch')
-        .mockImplementationOnce(async () => Response.json([expenseOnSeptember2, expenseOnSeptember1]))
-        .mockImplementationOnce(async () => Response.json(expenseOnSeptember1))
-        .mockImplementationOnce(
-          async () => Response.json([
-            { ...expenseOnSeptember1, occurredAt: '2026-09-02T01:00:00.000Z' }, expenseOnSeptember2,
-          ]))
+      stubResponsesBesideCategories(
+        async () => Response.json([expenseOnSeptember2, expenseOnSeptember1]),
+        async () => Response.json(expenseOnSeptember1),
+        async () => Response.json([
+          { ...expenseOnSeptember1, occurredAt: '2026-09-02T01:00:00.000Z' }, expenseOnSeptember2,
+        ]),
+      )
       const { wrapper } = await mountFinancesViewAt('/finances?month=2026-09')
 
       await getButtonByText(wrapper.get('#transaction-2-menu'), '編集').trigger('click')
@@ -341,10 +364,11 @@ describe('FinancesView', () => {
     })
 
     it('focuses the add button once an edited transaction leaves the month', async () => {
-      vi.spyOn(globalThis, 'fetch')
-        .mockImplementationOnce(async () => Response.json([expenseOnSeptember2, expenseOnSeptember1]))
-        .mockImplementationOnce(async () => Response.json(expenseOnSeptember1))
-        .mockImplementationOnce(async () => Response.json([expenseOnSeptember2]))
+      stubResponsesBesideCategories(
+        async () => Response.json([expenseOnSeptember2, expenseOnSeptember1]),
+        async () => Response.json(expenseOnSeptember1),
+        async () => Response.json([expenseOnSeptember2]),
+      )
       const { wrapper } = await mountFinancesViewAt('/finances?month=2026-09')
 
       await getButtonByText(wrapper.get('#transaction-2-menu'), '編集').trigger('click')
@@ -355,17 +379,18 @@ describe('FinancesView', () => {
     })
 
     it('fetches the month again, keeping the buttons disabled, for an already deleted transaction', async () => {
-      const fetchSpy = vi.spyOn(globalThis, 'fetch')
-        .mockImplementationOnce(async () => Response.json([expenseOnSeptember2, expenseOnSeptember1]))
-        .mockImplementationOnce(async () => new Response(null, { status: 404 }))
-        .mockImplementationOnce(() => new Promise(() => {}))
+      const fetchSpy = stubResponsesBesideCategories(
+        async () => Response.json([expenseOnSeptember2, expenseOnSeptember1]),
+        async () => new Response(null, { status: 404 }),
+        () => new Promise(() => {}),
+      )
       const { wrapper } = await mountFinancesViewAt('/finances?month=2026-09')
 
       await getButtonByText(wrapper.get('#transaction-2-menu'), '編集').trigger('click')
       await wrapper.get('form').trigger('submit')
       await flushPromises()
 
-      expect(requestedUrls(fetchSpy)).toEqual([
+      expect(requestedTransactionUrls(fetchSpy)).toEqual([
         expect.stringContaining('/api/finances/transactions?month=2026-09'),
         expect.stringMatching(/\/api\/finances\/transactions\/2$/),
         expect.stringContaining('/api/finances/transactions?month=2026-09'),
@@ -374,10 +399,11 @@ describe('FinancesView', () => {
     })
 
     it('focuses the add button once the edit modal is cancelled for a transaction found to be deleted', async () => {
-      vi.spyOn(globalThis, 'fetch')
-        .mockImplementationOnce(async () => Response.json([expenseOnSeptember2, expenseOnSeptember1]))
-        .mockImplementationOnce(async () => new Response(null, { status: 404 }))
-        .mockImplementationOnce(async () => Response.json([expenseOnSeptember2]))
+      stubResponsesBesideCategories(
+        async () => Response.json([expenseOnSeptember2, expenseOnSeptember1]),
+        async () => new Response(null, { status: 404 }),
+        async () => Response.json([expenseOnSeptember2]),
+      )
       const { wrapper } = await mountFinancesViewAt('/finances?month=2026-09')
 
       await getButtonByText(wrapper.get('#transaction-2-menu'), '編集').trigger('click')
