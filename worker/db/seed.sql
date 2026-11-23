@@ -36,3 +36,19 @@ INSERT INTO transactions (user_id, occurred_at, kind, amount, memo, created_at, 
   ((SELECT min(id) FROM users), strftime('%s', 'now', '+9 hours', 'start of month', '+7 days', '+20:00', '-9 hours') * 1000, 'income', 1000000, 'NoSpacesUpTo200Characters_NoSpacesUpTo200Characters_NoSpacesUpTo200Characters_NoSpacesUpTo200Characters_NoSpacesUpTo200Characters_NoSpacesUpTo200Characters_NoSpacesUpTo200Characters_NoSpacesUpTo200Cha', strftime('%s', 'now') * 1000, strftime('%s', 'now') * 1000),
   ((SELECT min(id) FROM users), strftime('%s', 'now', '+9 hours', 'start of month', '+9 days', '+15:20', '-9 hours') * 1000, 'income', 5000, '臨時収入', strftime('%s', 'now') * 1000, strftime('%s', 'now') * 1000),
   ((SELECT min(id) FROM users), strftime('%s', 'now', '+9 hours', 'start of month', '+10 days', '+21:00', '-9 hours') * 1000, 'expense', 2400, 'メモが長い明細。表の折り返しを確かめるために、ある程度の長さの文章を入れておく。', strftime('%s', 'now') * 1000, strftime('%s', 'now') * 1000);
+
+UPDATE transactions SET category_id = (
+  SELECT id
+  FROM categories
+  WHERE user_id = transactions.user_id
+    AND kind = transactions.kind
+    AND name = CASE transactions.memo
+      WHEN 'ランチ' THEN '食費'
+      WHEN 'スーパー' THEN '食費'
+      WHEN '電気代' THEN '光熱費'
+      WHEN '給与' THEN '給与'
+      WHEN '臨時収入' THEN '臨時収入'
+    END
+)
+WHERE user_id = (SELECT min(id) FROM users)
+  AND memo IN ('ランチ', 'スーパー', '電気代', '給与', '臨時収入');
