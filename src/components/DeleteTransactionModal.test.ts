@@ -8,7 +8,7 @@ import type { Transaction } from '../types'
 import DeleteTransactionModal from './DeleteTransactionModal.vue'
 
 const transactionToDelete: Transaction = {
-  id: 9, occurredAt: '2026-08-31T15:00:00.000Z', kind: 'expense', amount: 9999, memo: 'テストメモ',
+  id: 9, occurredAt: '2026-08-31T15:00:00.000Z', kind: 'expense', amount: 9999, categoryId: null, memo: 'テストメモ',
 }
 
 const mountDeleteTransactionModal = () =>

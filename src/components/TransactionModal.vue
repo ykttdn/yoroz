@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { useMutation, useQueryClient } from '@tanstack/vue-query'
 import { until } from '@vueuse/core'
-import { nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
 
 import { MAX_AMOUNT, MAX_MEMO_LENGTH } from '../../worker/finances/limits'
 import { api, isNotFound, ResponseError } from '../api'
+import { CATEGORIES_QUERY_KEY, useCategoriesQuery } from '../composables/useCategoriesQuery'
 import { usePreventCloseWhilePending } from '../composables/usePreventCloseWhilePending'
 import { fromDateTimeLocal, MAX_DATE_TIME_LOCAL, MIN_DATE_TIME_LOCAL, toDateTimeLocal } from '../finances/datetime'
 import type { Transaction } from '../types'
@@ -21,7 +22,27 @@ onMounted(() => dialog.value?.showModal())
 const kind = ref<Transaction['kind']>(transaction?.kind ?? 'expense')
 const amount = ref<number | ''>(transaction?.amount ?? '')
 const occurredAt = ref(toDateTimeLocal(transaction ? new Date(transaction.occurredAt) : new Date()))
+const categoryId = ref(transaction?.categoryId ?? null)
 const memo = ref(transaction?.memo ?? '')
+
+// Each category belongs to one kind, so changing the kind swaps categoryId for the one last chosen under the new kind,
+// both to keep the server from rejecting the transaction and to keep the category chosen for a kind from being lost
+// when the kind is changed and then changed back
+const chosenCategoryIdsByKind: Record<Transaction['kind'], number | null> = { expense: null, income: null }
+watch(kind, (newKind, oldKind) => {
+  chosenCategoryIdsByKind[oldKind] = categoryId.value
+  categoryId.value = chosenCategoryIdsByKind[newKind]
+})
+
+const {
+  data: categories, isPending: isCategoriesPending, isLoadingError: isCategoriesLoadingError,
+} = useCategoriesQuery()
+
+const categoriesOfKind = computed(() =>
+  (categories.value ?? []).filter(category => category.kind === kind.value))
+
+const isChosenCategoryListed = computed(() =>
+  categoryId.value === null || categoriesOfKind.value.some(category => category.id === categoryId.value))
 
 const memoTextarea = useTemplateRef('memoTextarea')
 
@@ -33,12 +54,18 @@ watch(memo, () => {
 
 const submitButton = useTemplateRef('submitButton')
 
+const isConflict = (error: unknown) => error instanceof ResponseError && error.status === 409
+
 const queryClient = useQueryClient()
 
 const { mutate, isPending, isError, error } = useMutation({
   mutationFn: async () => {
     const json = {
-      occurredAt: fromDateTimeLocal(occurredAt.value), kind: kind.value, amount: Number(amount.value), memo: memo.value,
+      occurredAt: fromDateTimeLocal(occurredAt.value),
+      kind: kind.value,
+      amount: Number(amount.value),
+      categoryId: categoryId.value,
+      memo: memo.value,
     }
     const res = transaction
       ? await api.finances.transactions[':id'].$put({ param: { id: String(transaction.id) }, json })
@@ -59,6 +86,17 @@ const { mutate, isPending, isError, error } = useMutation({
   onError: async (mutationError) => {
     if (isNotFound(mutationError)) {
       await queryClient.invalidateQueries({ queryKey: ['finances', 'transactions'] })
+    }
+    // A 409 means the chosen category was deleted elsewhere, so the transaction goes back to no category so that saving
+    // again succeeds. The categories are fetched again to stop offering the deleted one, and the transactions as well,
+    // so that the edit modal opened again doesn't start with the deleted category, which the server has taken out of
+    // the transactions
+    if (isConflict(mutationError)) {
+      categoryId.value = null
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: CATEGORIES_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: ['finances', 'transactions'] }),
+      ])
     }
     // Moves focus only when it fell out of the dialog along with the disabled submit button. (When the form was
     // submitted with Enter, focus stays in the dialog, since the input that has it is never disabled.)
@@ -154,6 +192,50 @@ const preventCloseWhilePending = usePreventCloseWhilePending(isPending)
           class="input w-full"
         >
         <label
+          for="transaction-category"
+          class="fieldset-legend"
+        >カテゴリ</label>
+        <select
+          id="transaction-category"
+          v-model="categoryId"
+          class="select w-full [&::picker(select)]:border-base-content/20"
+        >
+          <option :value="null">
+            未分類
+          </option>
+          <option
+            v-for="category in categoriesOfKind"
+            :key="category.id"
+            :value="category.id"
+          >
+            {{ category.name }}
+          </option>
+          <!-- Adds a disabled option holding categoryId so that the select doesn't show blank while the chosen category
+               isn't in the list: before the categories arrive, when fetching them failed, or after it was deleted
+               elsewhere -->
+          <option
+            v-if="!isChosenCategoryListed"
+            :value="categoryId"
+            disabled
+          >
+            <template v-if="isCategoriesPending">
+              読み込み中…
+            </template>
+            <template v-else-if="isCategoriesLoadingError">
+              選択中のカテゴリ
+            </template>
+            <template v-else>
+              不明なカテゴリ
+            </template>
+          </option>
+        </select>
+        <p
+          v-if="isCategoriesLoadingError"
+          class="label text-error"
+        >
+          カテゴリを読み込めませんでした。
+        </p>
+        <label
           for="transaction-memo"
           class="fieldset-legend"
         >メモ</label>
@@ -169,7 +251,15 @@ const preventCloseWhilePending = usePreventCloseWhilePending(isPending)
         role="alert"
         class="alert alert-soft alert-error"
       >
-        {{ isNotFound(error) ? 'この明細はすでに削除されています。' : transaction ? '保存できませんでした。' : '登録できませんでした。' }}
+        <template v-if="isNotFound(error)">
+          この明細はすでに削除されています。
+        </template>
+        <template v-else-if="isConflict(error)">
+          選んだカテゴリはすでに削除されています。
+        </template>
+        <template v-else>
+          {{ transaction ? '保存できませんでした。' : '登録できませんでした。' }}
+        </template>
       </p>
       <div class="modal-action justify-between">
         <button

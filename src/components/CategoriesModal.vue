@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
+import { useMutation, useQueryClient } from '@tanstack/vue-query'
 import { until } from '@vueuse/core'
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
 
 import { api, isNotFound, ResponseError } from '../api'
+import { CATEGORIES_QUERY_KEY, useCategoriesQuery } from '../composables/useCategoriesQuery'
 import { usePreventCloseWhilePending } from '../composables/usePreventCloseWhilePending'
 import type { Category } from '../types'
 import CategoryNameForm from './CategoryNameForm.vue'
@@ -14,22 +15,11 @@ const dialog = useTemplateRef('dialog')
 
 onMounted(() => dialog.value?.showModal())
 
-const categoriesQueryKey = ['finances', 'categories']
-
 // isLoadingError rather than isError, since isError also turns true when fetching the list again fails, and the
 // categories already listed and the open row would then be replaced with the error
 const {
   data: categories, isPending: isCategoriesPending, isLoadingError: isCategoriesLoadingError,
-} = useQuery({
-  queryKey: categoriesQueryKey,
-  queryFn: async ({ signal }) => {
-    const res = await api.finances.categories.$get({}, { init: { signal } })
-    if (!res.ok) {
-      throw new ResponseError(`/api/finances/categories failed: ${res.status}`, res.status)
-    }
-    return res.json()
-  },
-})
+} = useCategoriesQuery()
 
 const selectedKind = ref<Category['kind']>('expense')
 const categoriesOfSelectedKind = computed(() =>
@@ -60,7 +50,7 @@ const { mutate: addCategory, isPending: isAddPending, error: addError, reset: re
     }
   },
   onSuccess: async () => {
-    await queryClient.invalidateQueries({ queryKey: categoriesQueryKey })
+    await queryClient.invalidateQueries({ queryKey: CATEGORIES_QUERY_KEY })
     categoryName.value = ''
   },
 })
@@ -75,12 +65,12 @@ const { mutate: renameCategory, isPending: isRenamePending, error: renameError, 
     }
   },
   onSuccess: async (_, { category }) => {
-    await queryClient.invalidateQueries({ queryKey: categoriesQueryKey })
+    await queryClient.invalidateQueries({ queryKey: CATEGORIES_QUERY_KEY })
     endActionAndFocus(renameButtonId(category))
   },
   onError: async (mutationError) => {
     if (isNotFound(mutationError)) {
-      await queryClient.invalidateQueries({ queryKey: categoriesQueryKey })
+      await queryClient.invalidateQueries({ queryKey: CATEGORIES_QUERY_KEY })
       focusOnceSettled(addButtonId)
     }
   },
@@ -94,7 +84,11 @@ const { mutate: deleteCategory, isPending: isDeletePending, error: deleteError, 
     }
   },
   onSuccess: async () => {
-    await queryClient.invalidateQueries({ queryKey: categoriesQueryKey })
+    // Fetches the transactions again as well, so that saving a transaction from an edit modal doesn't fail with a 409
+    // for the deleted category's ID, which the server has taken out of the transactions. Not awaited, since this modal
+    // doesn't show the transactions
+    queryClient.invalidateQueries({ queryKey: ['finances', 'transactions'] })
+    await queryClient.invalidateQueries({ queryKey: CATEGORIES_QUERY_KEY })
     endActionAndFocus(addButtonId)
   },
   onError: () => {

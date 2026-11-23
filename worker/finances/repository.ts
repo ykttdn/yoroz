@@ -8,6 +8,7 @@ const transactionColumns = {
   occurredAt: transactions.occurredAt,
   kind: transactions.kind,
   amount: transactions.amount,
+  categoryId: transactions.categoryId,
   memo: transactions.memo,
 }
 
@@ -23,7 +24,9 @@ export const listTransactions = (
     ))
     .orderBy(desc(transactions.occurredAt), desc(transactions.id))
 
-type TransactionValues = Pick<typeof transactions.$inferInsert, 'occurredAt' | 'kind' | 'amount' | 'memo'>
+type TransactionValues = Pick<
+  typeof transactions.$inferInsert, 'occurredAt' | 'kind' | 'amount' | 'categoryId' | 'memo'
+>
 
 export const createTransaction = async (db: DrizzleD1Database, userId: number, values: TransactionValues) => {
   const [transaction] = await db
@@ -90,6 +93,11 @@ export const deleteCategory = async (db: DrizzleD1Database, userId: number, id: 
       .where(and(eq(categories.id, id), eq(categories.userId, userId))),
   ])
 }
+
+export const isForeignKeyViolation = (error: unknown) =>
+  error instanceof DrizzleQueryError
+  && error.cause !== undefined
+  && error.cause.message.includes('FOREIGN KEY constraint failed')
 
 export const isDuplicateCategoryName = (error: unknown) =>
   error instanceof DrizzleQueryError

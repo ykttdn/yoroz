@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX `categories_user_id_id_kind_unique` ON `categories` (`user_id`,`id`,`kind`);

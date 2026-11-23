@@ -24,10 +24,10 @@ const stubResponses = (...responses: Response[]) => {
   return fetchSpy
 }
 
-const mountCategoriesModal = async () => {
+const mountCategoriesModal = async (queryClient = createQueryClient()) => {
   const wrapper = mount(CategoriesModal, {
     attachTo: document.body,
-    global: { plugins: [[VueQueryPlugin, { queryClient: createQueryClient() }]] },
+    global: { plugins: [[VueQueryPlugin, { queryClient }]] },
   })
   await flushPromises()
   return wrapper
@@ -309,6 +309,24 @@ describe('CategoriesModal', () => {
       expect(init?.method).toBe('DELETE')
       expect(listedNames(wrapper)).toEqual(['テスト支出カテゴリ2'])
       expect(document.activeElement).toBe(getButtonByText(wrapper, '＋ カテゴリを追加').element)
+    })
+
+    it('marks the cached transactions stale once the category is deleted', async () => {
+      stubResponses(
+        Response.json(listedCategories),
+        new Response(null, { status: 204 }),
+        Response.json([incomeCategory, expenseCategory2]),
+      )
+      const queryClient = createQueryClient()
+      const transactionsQueryKey = ['finances', 'transactions', '2026-09']
+      queryClient.setQueryData(transactionsQueryKey, [])
+      const wrapper = await mountCategoriesModal(queryClient)
+
+      await wrapper.get('[aria-label="テスト支出カテゴリ1を削除"]').trigger('click')
+      await getButtonByText(wrapper, '削除').trigger('click')
+      await flushPromises()
+
+      expect(queryClient.getQueryState(transactionsQueryKey)?.isInvalidated).toBe(true)
     })
 
     it('keeps the confirmation with its cancel button focused when the category cannot be deleted', async () => {
