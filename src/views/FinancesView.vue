@@ -9,6 +9,7 @@ import CategoriesModal from '../components/CategoriesModal.vue'
 import ClampedText from '../components/ClampedText.vue'
 import DeleteTransactionModal from '../components/DeleteTransactionModal.vue'
 import TransactionModal from '../components/TransactionModal.vue'
+import { useCategoriesQuery } from '../composables/useCategoriesQuery'
 import {
   currentYearMonth, formatDay, formatTime, formatYearMonth, isListableYearMonth, shiftYearMonth,
 } from '../finances/datetime'
@@ -74,6 +75,12 @@ const { data: transactions, isPending, isError } = useQuery(() => {
       },
   }
 })
+
+// The names are looked up from the categories rather than returned with the transactions, so that renaming a category
+// in CategoriesModal, which fetches only the categories again, changes the names in the list as well
+const { data: categories, isLoadingError: isCategoriesLoadingError } = useCategoriesQuery()
+const categoryNamesById = computed(() =>
+  new Map((categories.value ?? []).map(category => [category.id, category.name])))
 
 // Each transaction is matched only against the group added last, not every group so far, since the API returns the
 // transactions newest first and a day's transactions are always next to each other
@@ -205,6 +212,13 @@ const menuButtonLabel = (transaction: Transaction) =>
           ›
         </button>
       </div>
+      <p
+        v-if="isCategoriesLoadingError"
+        role="alert"
+        class="alert alert-soft alert-error"
+      >
+        カテゴリを読み込めませんでした。
+      </p>
       <span
         v-if="isPending"
         role="status"
@@ -246,7 +260,13 @@ const menuButtonLabel = (transaction: Transaction) =>
                   v-if="transaction.memo"
                   :text="transaction.memo"
                 />
-                <span class="text-xs text-base-content/60">{{ formatTime(transaction.occurredAt) }}</span>
+                <div class="flex min-w-0 items-center gap-2">
+                  <span class="shrink-0 text-xs text-base-content/60">{{ formatTime(transaction.occurredAt) }}</span>
+                  <span
+                    v-if="transaction.categoryId !== null && categoryNamesById.has(transaction.categoryId)"
+                    class="badge min-w-0 badge-ghost badge-sm"
+                  ><span class="truncate">{{ categoryNamesById.get(transaction.categoryId) }}</span></span>
+                </div>
               </div>
               <span
                 class="ml-2 shrink-0 text-base font-bold"

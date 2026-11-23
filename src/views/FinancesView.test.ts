@@ -5,7 +5,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { createQueryClient } from '../queryClient'
 import { getButtonByText } from '../test/helpers'
-import type { Transaction } from '../types'
+import type { Category, Transaction } from '../types'
 import FinancesView from './FinancesView.vue'
 
 const expenseOnOctober1: Transaction = {
@@ -21,13 +21,14 @@ const incomeAtStartOfSeptember: Transaction = {
   id: 1, occurredAt: '2026-08-31T15:00:00.000Z', kind: 'income', amount: 1111, categoryId: null, memo: '',
 }
 
-const stubTransactions = (transactions: Transaction[]) =>
-  vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json(transactions))
-
 const isCategoriesUrl = (url: unknown) => /\/api\/finances\/categories$/.test(String(url))
 
-// The transaction modal fetches the categories on mount, so those requests are answered with no categories, and the
-// others with the responses given, in order
+const stubTransactions = (transactions: Transaction[], categories: Category[] = []) =>
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async input =>
+    Response.json(isCategoriesUrl(input) ? categories : transactions))
+
+// The view and the transaction modal fetch the categories on mount, so those requests are answered with no categories,
+// and the others with the responses given, in order
 const stubResponsesBesideCategories = (...responses: (() => Promise<Response>)[]) => {
   const remaining = [...responses]
   return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
@@ -47,8 +48,17 @@ const requestedUrls = (fetchSpy: ReturnType<typeof stubTransactions>) => fetchSp
 const requestedTransactionUrls = (fetchSpy: ReturnType<typeof stubTransactions>) =>
   requestedUrls(fetchSpy).filter(url => !isCategoriesUrl(url))
 
-const requestsAborted = (fetchSpy: ReturnType<typeof stubTransactions>) =>
-  fetchSpy.mock.calls.map(([, init]) => init?.signal?.aborted)
+// Answers the categories with no categories, and leaves the other requests pending until the test answers them with
+// respond, whose resolvers are in the order the requests were sent
+const holdResponsesBesideCategories = () => {
+  const respond: ((response: Response) => void)[] = []
+  const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async input =>
+    isCategoriesUrl(input) ? Response.json([]) : new Promise(resolve => respond.push(resolve)))
+  return { fetchSpy, respond }
+}
+
+const transactionRequestsAborted = (fetchSpy: ReturnType<typeof stubTransactions>) =>
+  fetchSpy.mock.calls.filter(([url]) => !isCategoriesUrl(url)).map(([, init]) => init?.signal?.aborted)
 
 // A bare router instead of the app's keeps the navigation guard and its request to /api/me out of these tests.
 // Mounting after the navigation settles lets the first render already see the query
@@ -85,7 +95,9 @@ describe('FinancesView', () => {
 
     const { wrapper } = await mountFinancesViewAt('/finances?month=2026-09')
 
-    expect(requestedUrls(fetchSpy)).toEqual([expect.stringContaining('/api/finances/transactions?month=2026-09')])
+    expect(requestedTransactionUrls(fetchSpy)).toEqual([
+      expect.stringContaining('/api/finances/transactions?month=2026-09'),
+    ])
     expect(wrapper.get('h1').text()).toBe('家計簿')
     expect(wrapper.get('h2').text()).toBe('2026年9月')
     expect(wrapper.findAll('section').map(section => [
@@ -95,6 +107,26 @@ describe('FinancesView', () => {
       ['9/2(水)', [['テストメモ3', '09:30', '-3,333円']]],
       ['9/1(火)', [['テストメモ2', '12:30', '-2,222円'], ['00:00', '+1,111円']]],
     ])
+  })
+
+  it('shows the category of each transaction in a category, and none for the others', async () => {
+    const testCategory: Category = { id: 1, name: 'テストカテゴリ1', kind: 'expense' }
+    stubTransactions([{ ...expenseOnSeptember2, categoryId: testCategory.id }, expenseOnSeptember1], [testCategory])
+
+    const { wrapper } = await mountFinancesViewAt('/finances?month=2026-09')
+
+    expect(wrapper.findAll('section > ul > li').map(row => row.find('.badge').exists() && row.get('.badge').text()))
+      .toEqual(['テストカテゴリ1', false])
+  })
+
+  it('lists the transactions with an error when the categories cannot be fetched', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async input =>
+      isCategoriesUrl(input) ? new Response(null, { status: 500 }) : Response.json([expenseOnSeptember1]))
+
+    const { wrapper } = await mountFinancesViewAt('/finances?month=2026-09')
+
+    expect(wrapper.get('[role="alert"]').text()).toBe('カテゴリを読み込めませんでした。')
+    expect(wrapper.findAll('section > ul > li')).toHaveLength(1)
   })
 
   it('names each menu button after the time and amount of its transaction', async () => {
@@ -123,7 +155,9 @@ describe('FinancesView', () => {
 
     const { wrapper } = await mountFinancesViewAt('/finances')
 
-    expect(requestedUrls(fetchSpy)).toEqual([expect.stringContaining('/api/finances/transactions?month=2026-09')])
+    expect(requestedTransactionUrls(fetchSpy)).toEqual([
+      expect.stringContaining('/api/finances/transactions?month=2026-09'),
+    ])
     expect(wrapper.get('h2').text()).toBe('2026年9月')
   })
 
@@ -138,7 +172,7 @@ describe('FinancesView', () => {
 
     const { wrapper } = await mountFinancesViewAt(url)
 
-    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(requestedTransactionUrls(fetchSpy)).toEqual([])
     expect(wrapper.find('h2').exists()).toBe(false)
     expect(wrapper.get('[role="alert"]').text()).toBe('表示できない月が指定されています。2000年1月から2099年12月までの月を指定してください。')
     expect(wrapper.get('[role="alert"] + a').attributes('href')).toBe('/finances')
@@ -174,15 +208,16 @@ describe('FinancesView', () => {
   })
 
   it('fetches the transactions again when the month changes', async () => {
-    const fetchSpy = vi.spyOn(globalThis, 'fetch')
-      .mockImplementationOnce(async () => Response.json([expenseOnSeptember1]))
-      .mockImplementationOnce(async () => Response.json([expenseOnOctober1]))
+    const fetchSpy = stubResponsesBesideCategories(
+      async () => Response.json([expenseOnSeptember1]),
+      async () => Response.json([expenseOnOctober1]),
+    )
     const { wrapper, router } = await mountFinancesViewAt('/finances?month=2026-09')
 
     await router.push('/finances?month=2026-10')
     await flushPromises()
 
-    expect(requestedUrls(fetchSpy)).toEqual([
+    expect(requestedTransactionUrls(fetchSpy)).toEqual([
       expect.stringContaining('/api/finances/transactions?month=2026-09'),
       expect.stringContaining('/api/finances/transactions?month=2026-10'),
     ])
@@ -191,8 +226,7 @@ describe('FinancesView', () => {
   })
 
   it('keeps the latest month when an earlier response arrives last', async () => {
-    const respond: ((response: Response) => void)[] = []
-    vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(resolve => respond.push(resolve)))
+    const { respond } = holdResponsesBesideCategories()
     const { wrapper, router } = await mountFinancesViewAt('/finances?month=2026-09')
     await router.push('/finances?month=2026-10')
     await flushPromises()
@@ -208,27 +242,26 @@ describe('FinancesView', () => {
   })
 
   it('aborts the request for a month once another month is shown', async () => {
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(() => {}))
+    const { fetchSpy } = holdResponsesBesideCategories()
     const { router } = await mountFinancesViewAt('/finances?month=2026-09')
 
     await router.push('/finances?month=2026-10')
     await flushPromises()
 
-    expect(requestsAborted(fetchSpy)).toEqual([true, false])
+    expect(transactionRequestsAborted(fetchSpy)).toEqual([true, false])
   })
 
   it('aborts the pending request when the page is left', async () => {
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(() => {}))
+    const { fetchSpy } = holdResponsesBesideCategories()
     const { wrapper } = await mountFinancesViewAt('/finances?month=2026-09')
 
     wrapper.unmount()
 
-    expect(requestsAborted(fetchSpy)).toEqual([true])
+    expect(transactionRequestsAborted(fetchSpy)).toEqual([true])
   })
 
   it('shows a spinner instead of an empty month until the transactions arrive', async () => {
-    const respond: ((response: Response) => void)[] = []
-    vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(resolve => respond.push(resolve)))
+    const { respond } = holdResponsesBesideCategories()
 
     const { wrapper } = await mountFinancesViewAt('/finances?month=2026-09')
 
@@ -243,8 +276,7 @@ describe('FinancesView', () => {
   })
 
   it('hides the previous month\'s transactions while the next month loads', async () => {
-    const respond: ((response: Response) => void)[] = []
-    vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(resolve => respond.push(resolve)))
+    const { respond } = holdResponsesBesideCategories()
     const { wrapper, router } = await mountFinancesViewAt('/finances?month=2026-09')
     respond[0](Response.json([expenseOnSeptember1]))
     await flushPromises()
@@ -267,7 +299,9 @@ describe('FinancesView', () => {
   })
 
   it('shows an error when the transactions cannot be fetched', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(null, { status: 500 }))
+    vi.spyOn(globalThis, 'fetch')
+      .mockImplementation(async input =>
+        isCategoriesUrl(input) ? Response.json([]) : new Response(null, { status: 500 }))
 
     const { wrapper } = await mountFinancesViewAt('/finances?month=2026-09')
 
@@ -417,17 +451,18 @@ describe('FinancesView', () => {
 
   describe('deleting from the menu', () => {
     it('fetches the month again and removes the modal once a transaction is deleted from its menu', async () => {
-      const fetchSpy = vi.spyOn(globalThis, 'fetch')
-        .mockImplementationOnce(async () => Response.json([expenseOnSeptember2, expenseOnSeptember1]))
-        .mockImplementationOnce(async () => new Response(null, { status: 204 }))
-        .mockImplementationOnce(async () => Response.json([]))
+      const fetchSpy = stubResponsesBesideCategories(
+        async () => Response.json([expenseOnSeptember2, expenseOnSeptember1]),
+        async () => new Response(null, { status: 204 }),
+        async () => Response.json([]),
+      )
       const { wrapper } = await mountFinancesViewAt('/finances?month=2026-09')
 
       await getButtonByText(wrapper.get('#transaction-2-menu'), '削除').trigger('click')
       await getButtonByText(wrapper.get('dialog'), '削除').trigger('click')
       await flushPromises()
 
-      expect(requestedUrls(fetchSpy)).toEqual([
+      expect(requestedTransactionUrls(fetchSpy)).toEqual([
         expect.stringContaining('/api/finances/transactions?month=2026-09'),
         expect.stringMatching(/\/api\/finances\/transactions\/2$/),
         expect.stringContaining('/api/finances/transactions?month=2026-09'),
@@ -436,10 +471,11 @@ describe('FinancesView', () => {
     })
 
     it('focuses the add button once a transaction is deleted, since its menu button leaves the list', async () => {
-      vi.spyOn(globalThis, 'fetch')
-        .mockImplementationOnce(async () => Response.json([expenseOnSeptember2, expenseOnSeptember1]))
-        .mockImplementationOnce(async () => new Response(null, { status: 204 }))
-        .mockImplementationOnce(async () => Response.json([expenseOnSeptember2]))
+      stubResponsesBesideCategories(
+        async () => Response.json([expenseOnSeptember2, expenseOnSeptember1]),
+        async () => new Response(null, { status: 204 }),
+        async () => Response.json([expenseOnSeptember2]),
+      )
       const { wrapper } = await mountFinancesViewAt('/finances?month=2026-09')
 
       await getButtonByText(wrapper.get('#transaction-2-menu'), '削除').trigger('click')
