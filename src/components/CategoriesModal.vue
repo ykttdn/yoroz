@@ -84,6 +84,10 @@ const { mutate: deleteCategory, isPending: isDeletePending, error: deleteError, 
     }
   },
   onSuccess: async () => {
+    // Fetches the transactions again as well, so that saving a transaction from an edit modal doesn't fail with a 409
+    // for the deleted category's ID, which the server has taken out of the transactions. Not awaited, since this modal
+    // doesn't show the transactions
+    queryClient.invalidateQueries({ queryKey: ['finances', 'transactions'] })
     await queryClient.invalidateQueries({ queryKey: CATEGORIES_QUERY_KEY })
     endActionAndFocus(addButtonId)
   },
