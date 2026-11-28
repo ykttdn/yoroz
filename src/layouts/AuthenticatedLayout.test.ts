@@ -1,18 +1,21 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 
 import { currentUser, sessionEnded } from '../session'
+import { recordSentRequests, server } from '../test/setup'
 import AuthenticatedLayout from './AuthenticatedLayout.vue'
 
 const alice = { id: 1, email: 'alice@example.com', name: 'Alice' }
+const renamedAlice = { ...alice, name: 'テスト変更後ユーザー名' }
 
 // Attached to the document, since showModal() throws for a dialog that is not connected
 const mountLayout = () =>
   mount(AuthenticatedLayout, { attachTo: document.body, global: { stubs: { RouterLink: true, RouterView: true } } })
 
-// Clearing the body removes only the DOM, so without this each earlier test's layout would stay mounted and keep its
-// visibilitychange listener on the document, and a later test's fetch count would no longer be its own
+// Unmounts the layout after each test so that its visibilitychange listener on the document doesn't send a request
+// during a later test. Clearing the body in afterEach removes only the DOM and leaves the layout mounted
 enableAutoUnmount(afterEach)
 
 describe('AuthenticatedLayout', () => {
@@ -27,65 +30,62 @@ describe('AuthenticatedLayout', () => {
     document.body.innerHTML = ''
   })
 
-  it('checks the session when the tab is shown again', () => {
-    const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(alice))
-    mountLayout()
-
-    document.dispatchEvent(new Event('visibilitychange'))
-
-    expect(fetch).toHaveBeenCalledOnce()
-  })
-
   it('shows the new name when the same account comes back with one', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ ...alice, name: 'Alice Smith' }))
+    server.use(http.get('/api/me', () => HttpResponse.json(renamedAlice)))
     const wrapper = mountLayout()
 
     document.dispatchEvent(new Event('visibilitychange'))
     await flushPromises()
 
-    expect(currentUser.value).toEqual({ ...alice, name: 'Alice Smith' })
-    expect(wrapper.get('header').text()).toContain('Alice Smith')
+    expect(currentUser.value).toEqual(renamedAlice)
+    expect(wrapper.get('header').text()).toContain(renamedAlice.name)
   })
 
-  // Vitest fails the run on an unhandled rejection, so this catches a check that lets a network failure escape
+  // Vitest fails the run when a promise is rejected with no handler. The network error below therefore fails the run
+  // if the session check on visibilitychange doesn't catch it. The request count makes sure the check was sent, since
+  // a check never sent raises no error to catch
   it('ignores a check that cannot reach the server', async () => {
-    const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
+    server.use(http.get('/api/me', () => HttpResponse.error()))
+    const sentRequests = recordSentRequests()
     mountLayout()
 
     document.dispatchEvent(new Event('visibilitychange'))
     await flushPromises()
 
-    expect(fetch).toHaveBeenCalledOnce()
+    expect(sentRequests).toHaveLength(1)
     expect(sessionEnded.value).toBeNull()
   })
 
-  it('does not check the session when the tab is hidden', () => {
+  it('does not check the session when the tab is hidden', async () => {
+    server.use(http.get('/api/me', () => HttpResponse.json(renamedAlice)))
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
-    const fetch = vi.spyOn(globalThis, 'fetch')
     mountLayout()
 
     document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
 
-    expect(fetch).not.toHaveBeenCalled()
+    expect(currentUser.value).toEqual(alice)
   })
 
-  it('does not check the session again once it has ended', () => {
+  it('does not check the session again once it has ended', async () => {
+    server.use(http.get('/api/me', () => HttpResponse.json(renamedAlice)))
     sessionEnded.value = 'expired'
-    const fetch = vi.spyOn(globalThis, 'fetch')
     mountLayout()
 
     document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
 
-    expect(fetch).not.toHaveBeenCalled()
+    expect(currentUser.value).toEqual(alice)
   })
 
-  it('stops checking the session once unmounted', () => {
-    const fetch = vi.spyOn(globalThis, 'fetch')
+  it('stops checking the session once unmounted', async () => {
+    server.use(http.get('/api/me', () => HttpResponse.json(renamedAlice)))
     mountLayout().unmount()
 
     document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
 
-    expect(fetch).not.toHaveBeenCalled()
+    expect(currentUser.value).toEqual(alice)
   })
 
   it('shows no modal while the session is alive', () => {

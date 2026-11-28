@@ -1,13 +1,12 @@
-import type { MockInstance } from 'vitest'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { http, HttpResponse } from 'msw'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { ANOTHER_USER_ERROR, EXPECTED_USER_HEADER } from '../worker/session'
 import { api } from './api'
 import { currentUser, sessionEnded } from './session'
+import { recordSentRequests, server } from './test/setup'
 
 const alice = { id: 1, email: 'alice@example.com', name: 'Alice' }
-
-const sentHeaders = (fetch: MockInstance<typeof globalThis.fetch>) => new Headers(fetch.mock.calls[0][1]?.headers)
 
 describe('api', () => {
   beforeEach(() => {
@@ -15,12 +14,12 @@ describe('api', () => {
   })
 
   afterEach(() => {
-    vi.restoreAllMocks()
     sessionEnded.value = null
   })
 
   it('flags the session as expired when a signed-in request is unauthorized', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ error: 'Unauthorized' }, { status: 401 }))
+    server.use(http.get('/api/finances/transactions', () =>
+      HttpResponse.json({ error: 'Unauthorized' }, { status: 401 })))
 
     await api.finances.transactions.$get({ query: { month: '2026-10' } })
 
@@ -30,7 +29,7 @@ describe('api', () => {
 
   it('leaves the session alone when no one has signed in yet', async () => {
     currentUser.value = null
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ error: 'Unauthorized' }, { status: 401 }))
+    server.use(http.get('/api/me', () => HttpResponse.json({ error: 'Unauthorized' }, { status: 401 })))
 
     await api.me.$get()
 
@@ -38,7 +37,8 @@ describe('api', () => {
   })
 
   it('flags the session as switched when the Worker reports another user', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ error: ANOTHER_USER_ERROR }, { status: 409 }))
+    server.use(http.get('/api/finances/transactions', () =>
+      HttpResponse.json({ error: ANOTHER_USER_ERROR }, { status: 409 })))
 
     const res = await api.finances.transactions.$get({ query: { month: '2026-10' } })
 
@@ -47,7 +47,8 @@ describe('api', () => {
   })
 
   it('leaves the session alone on any other conflict', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ error: 'Already exists' }, { status: 409 }))
+    server.use(http.get('/api/finances/transactions', () =>
+      HttpResponse.json({ error: 'Already exists' }, { status: 409 })))
 
     await api.finances.transactions.$get({ query: { month: '2026-10' } })
 
@@ -55,24 +56,26 @@ describe('api', () => {
   })
 
   it('names the signed-in user to the Worker', async () => {
-    const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json([]))
+    server.use(http.get('/api/finances/transactions', () => HttpResponse.json([])))
+    const sentRequests = recordSentRequests()
 
     await api.finances.transactions.$get({ query: { month: '2026-10' } })
 
-    expect(sentHeaders(fetch).get(EXPECTED_USER_HEADER)).toBe('1')
+    expect(sentRequests.map(request => request.headers.get(EXPECTED_USER_HEADER))).toEqual([String(alice.id)])
   })
 
   it('names no user before sign-in', async () => {
     currentUser.value = null
-    const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(alice))
+    server.use(http.get('/api/me', () => HttpResponse.json(alice)))
+    const sentRequests = recordSentRequests()
 
     await api.me.$get()
 
-    expect(sentHeaders(fetch).has(EXPECTED_USER_HEADER)).toBe(false)
+    expect(sentRequests.map(request => request.headers.has(EXPECTED_USER_HEADER))).toEqual([false])
   })
 
   it.each([200, 500])('leaves the session alone on a %i response', async (status) => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json([], { status }))
+    server.use(http.get('/api/finances/transactions', () => HttpResponse.json([], { status })))
 
     await api.finances.transactions.$get({ query: { month: '2026-10' } })
 
