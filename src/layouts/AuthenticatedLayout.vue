@@ -51,43 +51,67 @@ const sessionEndedMessages = {
 } as const
 
 const reload = () => location.reload()
+
+const mainNavLinks = [
+  { routeName: 'home', label: 'ホーム' },
+  { routeName: 'finances', label: '家計簿' },
+] as const
 </script>
 
 <template>
   <header
     v-if="currentUser"
-    class="navbar bg-base-200 px-4"
+    class="bg-white md:border-b md:border-slate-200"
   >
-    <div class="flex-1">
+    <div
+      class="mx-auto flex h-14 max-w-280 items-center justify-between pr-2 pl-5 md:h-16 md:justify-start md:gap-8 md:px-8"
+    >
       <RouterLink
         :to="{ name: 'home' }"
-        class="font-['Space_Grotesk_Variable'] font-bold tracking-[-0.02em] transition-opacity hover:opacity-70"
+        class="font-['Space_Grotesk_Variable'] text-xl font-bold tracking-[-0.02em] transition-opacity hover:opacity-70 md:text-[22px]"
       >
         yoroz
       </RouterLink>
-    </div>
-    <button
-      type="button"
-      class="btn btn-circle btn-ghost [anchor-name:--user-menu]"
-      popovertarget="user-menu"
-      aria-label="ユーザーメニュー"
-    >
-      <svg
-        class="size-6"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.5"
-        aria-hidden="true"
+      <nav
+        aria-label="メイン"
+        class="hidden flex-1 gap-1 md:flex"
       >
-        <circle
-          cx="12"
-          cy="8"
-          r="4"
-        />
-        <path d="M4 21a8 8 0 0 1 16 0" />
-      </svg>
-    </button>
+        <!-- RouterLink sets aria-current="page" on the link to the route being shown -->
+        <RouterLink
+          v-for="link in mainNavLinks"
+          :key="link.routeName"
+          :to="{ name: link.routeName }"
+          class="flex h-11 items-center rounded-[10px] px-3.5 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 aria-[current=page]:bg-slate-100 aria-[current=page]:font-semibold aria-[current=page]:text-slate-900"
+        >
+          {{ link.label }}
+        </RouterLink>
+      </nav>
+      <button
+        type="button"
+        class="flex size-11 cursor-pointer items-center justify-center rounded-full [anchor-name:--user-menu]"
+        popovertarget="user-menu"
+        aria-label="ユーザーメニュー"
+      >
+        <span class="flex size-8 items-center justify-center rounded-full bg-blue-100 text-blue-600 md:size-8.5">
+          <svg
+            class="size-4.5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <circle
+              cx="12"
+              cy="8"
+              r="4"
+            />
+            <path d="M4 21a8 8 0 0 1 16 0" />
+          </svg>
+        </span>
+      </button>
+    </div>
     <ul
       id="user-menu"
       popover
