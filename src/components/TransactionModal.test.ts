@@ -1,19 +1,18 @@
 import { VueQueryPlugin } from '@tanstack/vue-query'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { delay, http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { MAX_MEMO_LENGTH } from '../../worker/finances/limits'
 import { createQueryClient } from '../queryClient'
 import { getButtonByText, pressEscape } from '../test/helpers'
+import { readJsonBodies, recordSentRequests, server } from '../test/setup'
 import type { Category, Transaction } from '../types'
 import TransactionModal from './TransactionModal.vue'
 
 const expenseCategory: Category = { id: 1, name: 'テスト支出カテゴリ', kind: 'expense' }
 const incomeCategory: Category = { id: 2, name: 'テスト収入カテゴリ', kind: 'income' }
-
-const addedTransaction = {
-  id: 1, occurredAt: '2026-08-31T15:00:00.000Z', kind: 'income', amount: 1111, categoryId: null, memo: 'テストメモ',
-}
+const listedCategories = [expenseCategory, incomeCategory]
 
 // 1 a.m. on October 1 in Japan time, while it is still September in UTC
 const transactionToEdit: Transaction = {
@@ -25,19 +24,11 @@ const transactionToEdit: Transaction = {
   memo: '編集前のテストメモ',
 }
 
-// Answers the categories fetched on mount with the test categories, and the request saving the transaction with the
-// response saveResponse returns
-const stubFetch = (saveResponse: () => Promise<Response>) =>
-  vi.spyOn(globalThis, 'fetch')
-    .mockImplementation(
-      async input =>
-        /\/api\/finances\/categories$/.test(String(input))
-          ? Response.json([expenseCategory, incomeCategory])
-          : saveResponse(),
-    )
+const categoriesUrl = '/api/finances/categories'
+const transactionsUrl = '/api/finances/transactions'
+const transactionToEditUrl = `/api/finances/transactions/${transactionToEdit.id}`
 
-const saveRequests = (fetchSpy: ReturnType<typeof stubFetch>) =>
-  fetchSpy.mock.calls.filter(([url]) => String(url).includes('/api/finances/transactions'))
+type TransactionBody = Omit<Transaction, 'id'>
 
 const chosenCategoryName = (wrapper: ReturnType<typeof mountTransactionModal>) =>
   wrapper.get<HTMLSelectElement>('#transaction-category').element.selectedOptions[0]?.text.trim()
@@ -59,6 +50,12 @@ const fillForm = async (wrapper: ReturnType<typeof mountTransactionModal>) => {
   await wrapper.get('#transaction-memo').setValue('テストメモ')
 }
 
+const filledFormBody = {
+  occurredAt: '2026-08-31T15:00:00.000Z', kind: 'income', amount: 1111, categoryId: null, memo: 'テストメモ',
+}
+
+const addedTransaction = { id: 1, ...filledFormBody }
+
 enableAutoUnmount(afterEach)
 
 describe('TransactionModal', () => {
@@ -70,13 +67,12 @@ describe('TransactionModal', () => {
 
   afterEach(() => {
     vi.useRealTimers()
-    vi.restoreAllMocks()
   })
 
   describe('adding a transaction', () => {
     it('opens as an expense at the current minute in Japan time, without a category, with the amount and memo empty',
       () => {
-        vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(() => {}))
+        server.use(http.get(categoriesUrl, () => delay('infinite')))
         const wrapper = mountTransactionModal()
 
         expect(wrapper.get<HTMLDialogElement>('dialog').element.open).toBe(true)
@@ -88,40 +84,40 @@ describe('TransactionModal', () => {
       })
 
     it('posts the form as a transaction in UTC and closes', async () => {
-      const fetchSpy = stubFetch(async () => Response.json(addedTransaction, { status: 201 }))
+      server.use(
+        http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
+        http.post(transactionsUrl, () => HttpResponse.json(addedTransaction, { status: 201 })),
+      )
+      const sentRequests = recordSentRequests()
       const wrapper = mountTransactionModal()
 
       await fillForm(wrapper)
       await wrapper.get('form').trigger('submit')
-      await flushPromises()
 
-      const [[url, init]] = saveRequests(fetchSpy)
-      expect(String(url)).toMatch(/\/api\/finances\/transactions$/)
-      expect(init?.method).toBe('POST')
-      expect(JSON.parse(String(init?.body))).toEqual({
-        occurredAt: '2026-08-31T15:00:00.000Z', kind: 'income', amount: 1111, categoryId: null, memo: 'テストメモ',
-      })
-      expect(wrapper.get<HTMLDialogElement>('dialog').element.open).toBe(false)
+      await vi.waitFor(() => expect(wrapper.get<HTMLDialogElement>('dialog').element.open).toBe(false))
+      expect(await readJsonBodies(sentRequests, 'POST')).toEqual([filledFormBody])
       expect(wrapper.emitted('close')).toHaveLength(1)
     })
 
     it('stays open with an error when the transaction cannot be added', async () => {
-      vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 500 }))
+      server.use(
+        http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
+        http.post(transactionsUrl, () => new HttpResponse(null, { status: 500 })),
+      )
       const wrapper = mountTransactionModal()
 
       await fillForm(wrapper)
       await wrapper.get('form').trigger('submit')
-      await flushPromises()
 
+      await vi.waitFor(() => expect(wrapper.get('[role="alert"]').text()).toBe('登録できませんでした。'))
       expect(wrapper.get<HTMLDialogElement>('dialog').element.open).toBe(true)
-      expect(wrapper.get('[role="alert"]').text()).toBe('登録できませんでした。')
       expect(wrapper.get<HTMLInputElement>('#transaction-amount').element.value).toBe('1111')
     })
   })
 
   describe('editing a transaction', () => {
     it('opens with the values of the transaction to edit, its time in Japan time', async () => {
-      stubFetch(async () => new Response(null, { status: 500 }))
+      server.use(http.get(categoriesUrl, () => HttpResponse.json(listedCategories)))
       const wrapper = mountTransactionModal({ transaction: transactionToEdit })
       await flushPromises()
 
@@ -134,49 +130,52 @@ describe('TransactionModal', () => {
     })
 
     it('puts the form to the transaction to edit in UTC and closes', async () => {
-      const fetchSpy = stubFetch(async () => Response.json({ ...addedTransaction, id: 9 }))
+      server.use(
+        http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
+        http.put(transactionToEditUrl, () => HttpResponse.json({ ...filledFormBody, id: transactionToEdit.id })),
+      )
+      const sentRequests = recordSentRequests()
       const wrapper = mountTransactionModal({ transaction: transactionToEdit })
 
       await fillForm(wrapper)
       await wrapper.get('form').trigger('submit')
-      await flushPromises()
 
-      const [[url, init]] = saveRequests(fetchSpy)
-      expect(String(url)).toMatch(/\/api\/finances\/transactions\/9$/)
-      expect(init?.method).toBe('PUT')
-      expect(JSON.parse(String(init?.body))).toEqual({
-        occurredAt: '2026-08-31T15:00:00.000Z', kind: 'income', amount: 1111, categoryId: null, memo: 'テストメモ',
-      })
-      expect(wrapper.get<HTMLDialogElement>('dialog').element.open).toBe(false)
+      await vi.waitFor(() => expect(wrapper.get<HTMLDialogElement>('dialog').element.open).toBe(false))
+      expect(await readJsonBodies(sentRequests, 'PUT')).toEqual([filledFormBody])
       expect(wrapper.emitted('close')).toHaveLength(1)
     })
 
     it('stays open with an error when the transaction to edit cannot be saved', async () => {
-      vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 500 }))
+      server.use(
+        http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
+        http.put(transactionToEditUrl, () => new HttpResponse(null, { status: 500 })),
+      )
       const wrapper = mountTransactionModal({ transaction: transactionToEdit })
 
       await wrapper.get('form').trigger('submit')
-      await flushPromises()
 
+      await vi.waitFor(() => expect(wrapper.get('[role="alert"]').text()).toBe('保存できませんでした。'))
       expect(wrapper.get<HTMLDialogElement>('dialog').element.open).toBe(true)
-      expect(wrapper.get('[role="alert"]').text()).toBe('保存できませんでした。')
     })
 
     it('stays open saying so when the transaction to edit was already deleted', async () => {
-      vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 404 }))
+      server.use(
+        http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
+        http.put(transactionToEditUrl, () => new HttpResponse(null, { status: 404 })),
+      )
       const wrapper = mountTransactionModal({ transaction: transactionToEdit })
 
       await wrapper.get('form').trigger('submit')
-      await flushPromises()
 
+      await vi.waitFor(() =>
+        expect(wrapper.get('[role="alert"]').text()).toBe('この明細はすでに削除されています。'))
       expect(wrapper.get<HTMLDialogElement>('dialog').element.open).toBe(true)
-      expect(wrapper.get('[role="alert"]').text()).toBe('この明細はすでに削除されています。')
     })
   })
 
   describe('choosing a category', () => {
     it('offers no category and only the categories of the chosen kind', async () => {
-      stubFetch(async () => new Response(null, { status: 500 }))
+      server.use(http.get(categoriesUrl, () => HttpResponse.json(listedCategories)))
       const wrapper = mountTransactionModal()
       await flushPromises()
 
@@ -188,28 +187,36 @@ describe('TransactionModal', () => {
     })
 
     it('saves the category chosen', async () => {
-      const fetchSpy = stubFetch(async () => Response.json(addedTransaction, { status: 201 }))
+      server.use(
+        http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
+        http.post(transactionsUrl, () => HttpResponse.json(addedTransaction, { status: 201 })),
+      )
+      const sentRequests = recordSentRequests()
       const wrapper = mountTransactionModal()
 
       await fillForm(wrapper)
       await flushPromises()
       await wrapper.get('#transaction-category').setValue(String(incomeCategory.id))
       await wrapper.get('form').trigger('submit')
-      await flushPromises()
 
-      const [[, init]] = saveRequests(fetchSpy)
-      expect(JSON.parse(String(init?.body))).toMatchObject({ kind: 'income', categoryId: incomeCategory.id })
+      await vi.waitFor(() => expect(wrapper.get<HTMLDialogElement>('dialog').element.open).toBe(false))
+      expect((await readJsonBodies<TransactionBody>(sentRequests, 'POST')).map(body => body.categoryId))
+        .toEqual([incomeCategory.id])
     })
 
     it('shows the category of the transaction to edit as loading until the categories arrive', () => {
-      vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(() => {}))
+      server.use(http.get(categoriesUrl, () => delay('infinite')))
       const wrapper = mountTransactionModal({ transaction: transactionToEdit })
 
       expect(chosenCategoryName(wrapper)).toBe('読み込み中…')
     })
 
     it('keeps the category of the transaction to edit and says so when fetching the categories fails', async () => {
-      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(null, { status: 500 }))
+      server.use(
+        http.get(categoriesUrl, () => new HttpResponse(null, { status: 500 })),
+        http.put(transactionToEditUrl, () => HttpResponse.json(transactionToEdit)),
+      )
+      const sentRequests = recordSentRequests()
       const wrapper = mountTransactionModal({ transaction: transactionToEdit })
       await flushPromises()
 
@@ -217,14 +224,14 @@ describe('TransactionModal', () => {
       expect(wrapper.text()).toContain('カテゴリを読み込めませんでした。')
 
       await wrapper.get('form').trigger('submit')
-      await flushPromises()
 
-      const [[, init]] = saveRequests(fetchSpy)
-      expect(JSON.parse(String(init?.body))).toMatchObject({ categoryId: expenseCategory.id })
+      await vi.waitFor(() => expect(wrapper.get<HTMLDialogElement>('dialog').element.open).toBe(false))
+      expect((await readJsonBodies<TransactionBody>(sentRequests, 'PUT')).map(body => body.categoryId))
+        .toEqual([expenseCategory.id])
     })
 
     it('takes the transaction out of its category when the kind is changed', async () => {
-      stubFetch(async () => new Response(null, { status: 500 }))
+      server.use(http.get(categoriesUrl, () => HttpResponse.json(listedCategories)))
       const wrapper = mountTransactionModal({ transaction: transactionToEdit })
       await flushPromises()
 
@@ -234,7 +241,7 @@ describe('TransactionModal', () => {
     })
 
     it('brings back the category last chosen under a kind when the kind is changed back', async () => {
-      stubFetch(async () => new Response(null, { status: 500 }))
+      server.use(http.get(categoriesUrl, () => HttpResponse.json(listedCategories)))
       const wrapper = mountTransactionModal({ transaction: transactionToEdit })
       await flushPromises()
 
@@ -250,39 +257,47 @@ describe('TransactionModal', () => {
     })
 
     it('takes the transaction out of the category and says so when the category was already deleted', async () => {
-      const fetchSpy = stubFetch(async () => Response.json({ error: 'Test category error' }, { status: 409 }))
+      server.use(
+        http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
+        http.put(transactionToEditUrl, () =>
+          HttpResponse.json({ error: 'Test category error' }, { status: 409 }), { once: true }),
+        http.put(transactionToEditUrl, () => HttpResponse.json(transactionToEdit)),
+      )
+      const sentRequests = recordSentRequests()
       const wrapper = mountTransactionModal({ transaction: transactionToEdit })
 
       await wrapper.get('form').trigger('submit')
-      await flushPromises()
 
+      await vi.waitFor(() =>
+        expect(wrapper.get('[role="alert"]').text()).toBe('選んだカテゴリはすでに削除されています。'))
       expect(wrapper.get<HTMLDialogElement>('dialog').element.open).toBe(true)
-      expect(wrapper.get('[role="alert"]').text()).toBe('選んだカテゴリはすでに削除されています。')
       expect(chosenCategoryName(wrapper)).toBe('未分類')
 
       await wrapper.get('form').trigger('submit')
-      await flushPromises()
 
-      const [, [, retryInit]] = saveRequests(fetchSpy)
-      expect(JSON.parse(String(retryInit?.body))).toMatchObject({ categoryId: null })
+      await vi.waitFor(() => expect(wrapper.get<HTMLDialogElement>('dialog').element.open).toBe(false))
+      expect((await readJsonBodies<TransactionBody>(sentRequests, 'PUT')).map(body => body.categoryId))
+        .toEqual([expenseCategory.id, null])
     })
 
     it('marks the cached transactions stale when the chosen category was already deleted', async () => {
-      stubFetch(async () => Response.json({ error: 'Test category error' }, { status: 409 }))
+      server.use(
+        http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
+        http.put(transactionToEditUrl, () => HttpResponse.json({ error: 'Test category error' }, { status: 409 })),
+      )
       const queryClient = createQueryClient()
       const transactionsQueryKey = ['finances', 'transactions', '2026-10']
       queryClient.setQueryData(transactionsQueryKey, [transactionToEdit])
       const wrapper = mountTransactionModal({ transaction: transactionToEdit }, queryClient)
 
       await wrapper.get('form').trigger('submit')
-      await flushPromises()
 
-      expect(queryClient.getQueryState(transactionsQueryKey)?.isInvalidated).toBe(true)
+      await vi.waitFor(() => expect(queryClient.getQueryState(transactionsQueryKey)?.isInvalidated).toBe(true))
     })
   })
 
   it('marks a memo longer than the limit invalid', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(() => {}))
+    server.use(http.get(categoriesUrl, () => delay('infinite')))
     const wrapper = mountTransactionModal()
 
     await wrapper.get('#transaction-memo').setValue('x'.repeat(MAX_MEMO_LENGTH + 1))
@@ -292,32 +307,41 @@ describe('TransactionModal', () => {
   })
 
   it('focuses the submit button when saving fails after focus fell to the body', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 500 }))
+    server.use(
+      http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
+      http.put(transactionToEditUrl, () => new HttpResponse(null, { status: 500 })),
+    )
     const wrapper = mountTransactionModal({ transaction: transactionToEdit })
 
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur()
     }
     await wrapper.get('form').trigger('submit')
-    await flushPromises()
 
-    expect(document.activeElement).toBe(getButtonByText(wrapper, '保存').element)
+    await vi.waitFor(() => expect(document.activeElement).toBe(getButtonByText(wrapper, '保存').element))
   })
 
   it('keeps focus in the input the form was submitted from when saving fails', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 500 }))
+    server.use(
+      http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
+      http.put(transactionToEditUrl, () => new HttpResponse(null, { status: 500 })),
+    )
     const wrapper = mountTransactionModal({ transaction: transactionToEdit })
 
     wrapper.get<HTMLInputElement>('#transaction-amount').element.focus()
     await wrapper.get('form').trigger('submit')
-    await flushPromises()
+    // Waits for the error rather than the focus, which is in the input before the response arrives
+    await vi.waitFor(() => expect(wrapper.get('[role="alert"]').text()).toBe('保存できませんでした。'))
 
     expect(document.activeElement).toBe(wrapper.get('#transaction-amount').element)
   })
 
   describe('while the request is pending', () => {
     it('disables the submit and cancel buttons', async () => {
-      vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(() => {}))
+      server.use(
+        http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
+        http.post(transactionsUrl, () => delay('infinite')),
+      )
       const wrapper = mountTransactionModal()
 
       await fillForm(wrapper)
@@ -329,7 +353,10 @@ describe('TransactionModal', () => {
     })
 
     it('keeps Escape from closing the modal', async () => {
-      vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(() => {}))
+      server.use(
+        http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
+        http.post(transactionsUrl, () => delay('infinite')),
+      )
       const wrapper = mountTransactionModal()
 
       await fillForm(wrapper)
@@ -341,19 +368,21 @@ describe('TransactionModal', () => {
   })
 
   it('lets Escape close the modal when no request is pending', () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(() => {}))
+    server.use(http.get(categoriesUrl, () => delay('infinite')))
     const wrapper = mountTransactionModal()
 
     expect(pressEscape(wrapper.get('dialog').element)).toEqual({ keydownPrevented: false, cancelPrevented: false })
   })
 
   it('closes without saving anything when cancelled', async () => {
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(() => {}))
+    server.use(http.get(categoriesUrl, () => delay('infinite')))
+    const sentRequests = recordSentRequests()
     const wrapper = mountTransactionModal()
 
     await getButtonByText(wrapper, 'キャンセル').trigger('click')
+    await flushPromises()
 
-    expect(saveRequests(fetchSpy)).toEqual([])
+    expect(sentRequests.filter(request => request.method !== 'GET')).toEqual([])
     expect(wrapper.get<HTMLDialogElement>('dialog').element.open).toBe(false)
     expect(wrapper.emitted('close')).toHaveLength(1)
   })

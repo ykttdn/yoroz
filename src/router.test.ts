@@ -1,13 +1,14 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { http, HttpResponse } from 'msw'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Router } from 'vue-router'
+
+import { recordSentRequests, server } from './test/setup'
 
 const alice = { id: 1, email: 'alice@example.com', name: 'Alice' }
 
-// A redirect runs the guard again, and a Response body can only be read once, so each call gets a new one
-const stubSignedIn = () => vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json(alice))
+const stubSignedIn = () => server.use(http.get('/api/me', () => HttpResponse.json(alice)))
 const stubSignedOut = () =>
-  vi.spyOn(globalThis, 'fetch')
-    .mockImplementation(async () => Response.json({ error: 'Unauthorized' }, { status: 401 }))
+  server.use(http.get('/api/me', () => HttpResponse.json({ error: 'Unauthorized' }, { status: 401 })))
 
 describe('navigation guard', () => {
   let router: Router
@@ -16,10 +17,6 @@ describe('navigation guard', () => {
   beforeEach(async () => {
     vi.resetModules()
     router = (await import('./router')).default
-  })
-
-  afterEach(() => {
-    vi.restoreAllMocks()
   })
 
   it('shows home to a signed-in user', async () => {
@@ -31,13 +28,14 @@ describe('navigation guard', () => {
   })
 
   it('fetches the user only once across navigations', async () => {
-    const fetch = stubSignedIn()
+    stubSignedIn()
+    const sentRequests = recordSentRequests()
 
     await router.push('/')
     await router.push('/login')
 
     expect(router.currentRoute.value.name).toBe('home')
-    expect(fetch).toHaveBeenCalledOnce()
+    expect(sentRequests).toHaveLength(1)
   })
 
   it('shows the finances page to a signed-in user', async () => {
@@ -73,7 +71,7 @@ describe('navigation guard', () => {
   })
 
   it('sends the user to the login screen when the user cannot be fetched', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(null, { status: 500 }))
+    server.use(http.get('/api/me', () => new HttpResponse(null, { status: 500 })))
 
     await router.push('/')
 

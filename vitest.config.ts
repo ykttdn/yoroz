@@ -36,7 +36,8 @@ export default defineConfig({
         test: {
           name: 'app',
           include: ['src/**/*.test.ts'],
-          environment: 'happy-dom',
+          environment: './vitest.environment.ts',
+          setupFiles: ['src/test/setup.ts'],
         },
       },
     ],

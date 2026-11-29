@@ -1,15 +1,19 @@
 import { VueQueryPlugin } from '@tanstack/vue-query'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { delay, http, HttpResponse } from 'msw'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { createQueryClient } from '../queryClient'
 import { getButtonByText, pressEscape } from '../test/helpers'
+import { recordSentRequests, server } from '../test/setup'
 import type { Transaction } from '../types'
 import DeleteTransactionModal from './DeleteTransactionModal.vue'
 
 const transactionToDelete: Transaction = {
   id: 9, occurredAt: '2026-08-31T15:00:00.000Z', kind: 'expense', amount: 9999, categoryId: null, memo: 'テストメモ',
 }
+
+const transactionToDeleteUrl = `/api/finances/transactions/${transactionToDelete.id}`
 
 const mountDeleteTransactionModal = () =>
   mount(DeleteTransactionModal, {
@@ -21,38 +25,31 @@ const mountDeleteTransactionModal = () =>
 enableAutoUnmount(afterEach)
 
 describe('DeleteTransactionModal', () => {
-  afterEach(() => {
-    vi.restoreAllMocks()
-  })
-
   it('deletes the transaction and closes', async () => {
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 204 }))
+    server.use(http.delete(transactionToDeleteUrl, () => new HttpResponse(null, { status: 204 })))
+    const sentRequests = recordSentRequests()
     const wrapper = mountDeleteTransactionModal()
 
     await getButtonByText(wrapper, '削除').trigger('click')
-    await flushPromises()
 
-    const [url, init] = fetchSpy.mock.calls[0]
-    expect(String(url)).toMatch(/\/api\/finances\/transactions\/9$/)
-    expect(init?.method).toBe('DELETE')
-    expect(wrapper.get<HTMLDialogElement>('dialog').element.open).toBe(false)
+    await vi.waitFor(() => expect(wrapper.get<HTMLDialogElement>('dialog').element.open).toBe(false))
+    expect(sentRequests.map(request => request.method)).toEqual(['DELETE'])
     expect(wrapper.emitted('close')).toHaveLength(1)
   })
 
   it('stays open with an error and focuses the cancel button when the transaction cannot be deleted', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 500 }))
+    server.use(http.delete(transactionToDeleteUrl, () => new HttpResponse(null, { status: 500 })))
     const wrapper = mountDeleteTransactionModal()
 
     await getButtonByText(wrapper, '削除').trigger('click')
-    await flushPromises()
 
+    await vi.waitFor(() => expect(wrapper.get('[role="alert"]').text()).toBe('削除できませんでした。'))
     expect(wrapper.get<HTMLDialogElement>('dialog').element.open).toBe(true)
-    expect(wrapper.get('[role="alert"]').text()).toBe('削除できませんでした。')
     expect(document.activeElement).toBe(getButtonByText(wrapper, 'キャンセル').element)
   })
 
   it('keeps Escape from closing the modal while the request is pending', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(() => {}))
+    server.use(http.delete(transactionToDeleteUrl, () => delay('infinite')))
     const wrapper = mountDeleteTransactionModal()
 
     await getButtonByText(wrapper, '削除').trigger('click')
@@ -62,12 +59,13 @@ describe('DeleteTransactionModal', () => {
   })
 
   it('closes without sending anything when cancelled', async () => {
-    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    const sentRequests = recordSentRequests()
     const wrapper = mountDeleteTransactionModal()
 
     await getButtonByText(wrapper, 'キャンセル').trigger('click')
+    await flushPromises()
 
-    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(sentRequests).toEqual([])
     expect(wrapper.get<HTMLDialogElement>('dialog').element.open).toBe(false)
     expect(wrapper.emitted('close')).toHaveLength(1)
   })
