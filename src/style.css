@@ -1,4 +1,33 @@
 @import "tailwindcss";
+/* themes: false keeps the built-in dark theme from replacing the theme below when the OS is in dark mode */
 @plugin "daisyui" {
   logs: false;
+  themes: false;
+}
+
+/*
+ * Naming the theme "light" makes daisyUI merge these values into its built-in
+ * light theme, so the colors not listed here (base-200, secondary, ...) keep
+ * their built-in values instead of being left undefined.
+ */
+@plugin "daisyui/theme" {
+  name: "light";
+  default: true;
+
+  --color-base-100: var(--color-white);
+  --color-base-content: var(--color-slate-900);
+  --color-primary: var(--color-blue-600);
+  /* The built-in light theme's lavender and dark red fall short of 4.5:1 on blue-600 and red-700 */
+  --color-primary-content: var(--color-white);
+  --color-error: var(--color-red-700);
+  --color-error-content: var(--color-white);
+
+  --radius-field: 0.75rem;
+  --radius-box: 1rem;
+  /* .btn, .input and .select are 10 times --size-field tall: 48px */
+  --size-field: 0.3rem;
+}
+
+@theme {
+  --font-sans: 'Inter Variable', 'Noto Sans JP Variable', sans-serif;
 }

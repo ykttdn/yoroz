@@ -61,7 +61,7 @@ const reload = () => location.reload()
     <div class="flex-1">
       <RouterLink
         :to="{ name: 'home' }"
-        class="font-bold transition-opacity hover:opacity-70"
+        class="font-['Space_Grotesk_Variable'] font-bold tracking-[-0.02em] transition-opacity hover:opacity-70"
       >
         yoroz
       </RouterLink>
