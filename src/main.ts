@@ -1,3 +1,6 @@
+import '@fontsource-variable/inter'
+import '@fontsource-variable/noto-sans-jp'
+import '@fontsource-variable/space-grotesk'
 import './style.css'
 
 import { VueQueryPlugin } from '@tanstack/vue-query'

@@ -15,7 +15,7 @@ const error = computed(() => errorMessages.get(String(route.query.error)))
 <template>
   <main class="flex min-h-svh items-center justify-center p-4">
     <div class="flex w-full max-w-sm flex-col items-center gap-4">
-      <h1 class="text-3xl font-bold">
+      <h1 class="font-['Space_Grotesk_Variable'] text-3xl font-bold tracking-[-0.02em]">
         yoroz
       </h1>
       <p
