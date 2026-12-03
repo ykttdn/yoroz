@@ -48,8 +48,6 @@ export default defineConfig([
     rules: {
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
       '@stylistic/max-len': ['error', { code: 120 }],
-      '@stylistic/object-curly-newline': ['error', { consistent: true }],
-      '@stylistic/function-call-argument-newline': ['error', 'consistent'],
     },
   },
   {

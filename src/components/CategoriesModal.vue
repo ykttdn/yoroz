@@ -18,7 +18,9 @@ onMounted(() => dialog.value?.showModal())
 // isLoadingError rather than isError, since isError also turns true when fetching the list again fails, and the
 // categories already listed and the open row would then be replaced with the error
 const {
-  data: categories, isPending: isCategoriesPending, isLoadingError: isCategoriesLoadingError,
+  data: categories,
+  isPending: isCategoriesPending,
+  isLoadingError: isCategoriesLoadingError,
 } = useCategoriesQuery()
 
 const selectedKind = ref<Category['kind']>('expense')
@@ -58,7 +60,8 @@ const { mutate: addCategory, isPending: isAddPending, error: addError, reset: re
 const { mutate: renameCategory, isPending: isRenamePending, error: renameError, reset: resetRename } = useMutation({
   mutationFn: async ({ category, newName }: { category: Category, newName: string }) => {
     const res = await api.finances.categories[':id'].$put({
-      param: { id: String(category.id) }, json: { name: newName },
+      param: { id: String(category.id) },
+      json: { name: newName },
     })
     if (!res.ok) {
       throw new ResponseError(`/api/finances/categories failed: ${res.status}`, res.status)

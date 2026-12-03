@@ -13,7 +13,9 @@ const transactionColumns = {
 }
 
 export const listTransactions = (
-  db: DrizzleD1Database, userId: number, { start, end }: { start: number, end: number },
+  db: DrizzleD1Database,
+  userId: number,
+  { start, end }: { start: number, end: number },
 ) =>
   db.select(transactionColumns)
     .from(transactions)
@@ -25,7 +27,8 @@ export const listTransactions = (
     .orderBy(desc(transactions.occurredAt), desc(transactions.id))
 
 type TransactionValues = Pick<
-  typeof transactions.$inferInsert, 'occurredAt' | 'kind' | 'amount' | 'categoryId' | 'memo'
+  typeof transactions.$inferInsert,
+  'occurredAt' | 'kind' | 'amount' | 'categoryId' | 'memo'
 >
 
 export const createTransaction = async (db: DrizzleD1Database, userId: number, values: TransactionValues) => {
@@ -37,7 +40,10 @@ export const createTransaction = async (db: DrizzleD1Database, userId: number, v
 }
 
 export const updateTransaction = async (
-  db: DrizzleD1Database, userId: number, id: number, values: TransactionValues,
+  db: DrizzleD1Database,
+  userId: number,
+  id: number,
+  values: TransactionValues,
 ) => {
   const updated = await db
     .update(transactions)

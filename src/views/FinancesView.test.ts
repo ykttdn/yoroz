@@ -11,16 +11,36 @@ import type { Category, Transaction } from '../types'
 import FinancesView from './FinancesView.vue'
 
 const expenseOnOctober1: Transaction = {
-  id: 4, occurredAt: '2026-10-01T01:00:00.000Z', kind: 'expense', amount: 4444, categoryId: null, memo: 'テストメモ4',
+  id: 4,
+  occurredAt: '2026-10-01T01:00:00.000Z',
+  kind: 'expense',
+  amount: 4444,
+  categoryId: null,
+  memo: 'テストメモ4',
 }
 const expenseOnSeptember2: Transaction = {
-  id: 3, occurredAt: '2026-09-02T00:30:00.000Z', kind: 'expense', amount: 3333, categoryId: null, memo: 'テストメモ3',
+  id: 3,
+  occurredAt: '2026-09-02T00:30:00.000Z',
+  kind: 'expense',
+  amount: 3333,
+  categoryId: null,
+  memo: 'テストメモ3',
 }
 const expenseOnSeptember1: Transaction = {
-  id: 2, occurredAt: '2026-09-01T03:30:00.000Z', kind: 'expense', amount: 2222, categoryId: null, memo: 'テストメモ2',
+  id: 2,
+  occurredAt: '2026-09-01T03:30:00.000Z',
+  kind: 'expense',
+  amount: 2222,
+  categoryId: null,
+  memo: 'テストメモ2',
 }
 const incomeAtStartOfSeptember: Transaction = {
-  id: 1, occurredAt: '2026-08-31T15:00:00.000Z', kind: 'income', amount: 1111, categoryId: null, memo: '',
+  id: 1,
+  occurredAt: '2026-08-31T15:00:00.000Z',
+  kind: 'income',
+  amount: 1111,
+  categoryId: null,
+  memo: '',
 }
 
 const categoriesUrl = '/api/finances/categories'
@@ -88,7 +108,8 @@ describe('FinancesView', () => {
 
   it('lists the transactions of the month in the query under their days', async () => {
     stubTransactions({
-      month: '2026-09', transactions: [expenseOnSeptember2, expenseOnSeptember1, incomeAtStartOfSeptember],
+      month: '2026-09',
+      transactions: [expenseOnSeptember2, expenseOnSeptember1, incomeAtStartOfSeptember],
     })
 
     const { wrapper } = await mountFinancesViewAt('/finances?month=2026-09')
@@ -318,7 +339,8 @@ describe('FinancesView', () => {
 
   it('fetches the month again once a transaction is added from the modal', async () => {
     stubTransactionsFetchedAgain({
-      month: '2026-09', transactionsOnMount: [],
+      month: '2026-09',
+      transactionsOnMount: [],
       respondWhenFetchedAgain: () => HttpResponse.json([expenseOnSeptember1]),
     })
     server.use(http.post(transactionsUrl, () => new HttpResponse(null, { status: 201 })))
@@ -367,9 +389,11 @@ describe('FinancesView', () => {
 
     it('focuses the new menu button of an edited transaction once it moves to another day', async () => {
       stubTransactionsFetchedAgain({
-        month: '2026-09', transactionsOnMount: [expenseOnSeptember2, expenseOnSeptember1],
+        month: '2026-09',
+        transactionsOnMount: [expenseOnSeptember2, expenseOnSeptember1],
         respondWhenFetchedAgain: () => HttpResponse.json([
-          { ...expenseOnSeptember1, occurredAt: '2026-09-02T01:00:00.000Z' }, expenseOnSeptember2,
+          { ...expenseOnSeptember1, occurredAt: '2026-09-02T01:00:00.000Z' },
+          expenseOnSeptember2,
         ]),
       })
       server.use(http.put(expenseOnSeptember1Url, () => HttpResponse.json(expenseOnSeptember1)))
@@ -385,7 +409,8 @@ describe('FinancesView', () => {
 
     it('focuses the add button once an edited transaction leaves the month', async () => {
       stubTransactionsFetchedAgain({
-        month: '2026-09', transactionsOnMount: [expenseOnSeptember2, expenseOnSeptember1],
+        month: '2026-09',
+        transactionsOnMount: [expenseOnSeptember2, expenseOnSeptember1],
         respondWhenFetchedAgain: () => HttpResponse.json([expenseOnSeptember2]),
       })
       server.use(http.put(expenseOnSeptember1Url, () => HttpResponse.json(expenseOnSeptember1)))
@@ -400,7 +425,8 @@ describe('FinancesView', () => {
 
     it('fetches the month again, keeping the buttons disabled, for an already deleted transaction', async () => {
       stubTransactionsFetchedAgain({
-        month: '2026-09', transactionsOnMount: [expenseOnSeptember2, expenseOnSeptember1],
+        month: '2026-09',
+        transactionsOnMount: [expenseOnSeptember2, expenseOnSeptember1],
         respondWhenFetchedAgain: () => delay('infinite'),
       })
       server.use(http.put(expenseOnSeptember1Url, () => new HttpResponse(null, { status: 404 })))
@@ -419,7 +445,8 @@ describe('FinancesView', () => {
 
     it('focuses the add button once the edit modal is cancelled for a transaction found to be deleted', async () => {
       stubTransactionsFetchedAgain({
-        month: '2026-09', transactionsOnMount: [expenseOnSeptember2, expenseOnSeptember1],
+        month: '2026-09',
+        transactionsOnMount: [expenseOnSeptember2, expenseOnSeptember1],
         respondWhenFetchedAgain: () => HttpResponse.json([expenseOnSeptember2]),
       })
       server.use(http.put(expenseOnSeptember1Url, () => new HttpResponse(null, { status: 404 })))
@@ -438,7 +465,8 @@ describe('FinancesView', () => {
   describe('deleting from the menu', () => {
     it('fetches the month again and removes the modal once a transaction is deleted from its menu', async () => {
       stubTransactionsFetchedAgain({
-        month: '2026-09', transactionsOnMount: [expenseOnSeptember2, expenseOnSeptember1],
+        month: '2026-09',
+        transactionsOnMount: [expenseOnSeptember2, expenseOnSeptember1],
         respondWhenFetchedAgain: () => HttpResponse.json([expenseOnSeptember2]),
       })
       server.use(http.delete(expenseOnSeptember1Url, () => new HttpResponse(null, { status: 204 })))
@@ -453,7 +481,8 @@ describe('FinancesView', () => {
 
     it('focuses the add button once a transaction is deleted, since its menu button leaves the list', async () => {
       stubTransactionsFetchedAgain({
-        month: '2026-09', transactionsOnMount: [expenseOnSeptember2, expenseOnSeptember1],
+        month: '2026-09',
+        transactionsOnMount: [expenseOnSeptember2, expenseOnSeptember1],
         respondWhenFetchedAgain: () => HttpResponse.json([expenseOnSeptember2]),
       })
       server.use(http.delete(expenseOnSeptember1Url, () => new HttpResponse(null, { status: 204 })))

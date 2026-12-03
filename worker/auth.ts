@@ -57,9 +57,18 @@ const auth = new Hono<AppEnv>()
         c.env.AUTH_SECRET,
         'HS256',
       )
-      setCookie(c, SESSION_COOKIE, token, {
-        httpOnly: true, secure: true, sameSite: 'Lax', path: '/', maxAge: SESSION_MAX_AGE,
-      })
+      setCookie(
+        c,
+        SESSION_COOKIE,
+        token,
+        {
+          httpOnly: true,
+          secure: true,
+          sameSite: 'Lax',
+          path: '/',
+          maxAge: SESSION_MAX_AGE,
+        },
+      )
       return c.redirect('/')
     },
   )
