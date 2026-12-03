@@ -70,7 +70,7 @@ describe('TransactionModal', () => {
   })
 
   describe('adding a transaction', () => {
-    it('opens as an expense at the current minute in Japan time, without a category, with the amount and memo empty',
+    it('opens as an expense at the current minute in Japan time, without a category, amount or memo',
       () => {
         server.use(http.get(categoriesUrl, () => delay('infinite')))
         const wrapper = mountTransactionModal()
