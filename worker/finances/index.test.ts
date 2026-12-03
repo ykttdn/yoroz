@@ -21,7 +21,9 @@ const signedInUser = async (email: string) => {
 const transactionsApi = ({ session }: { session: string }) => client({ session }).api.finances.transactions
 
 const insertTransaction = async (
-  userId: number, occurredAt: string, values: Partial<typeof transactions.$inferInsert> = {},
+  userId: number,
+  occurredAt: string,
+  values: Partial<typeof transactions.$inferInsert> = {},
 ) => {
   const [transaction] = await db
     .insert(transactions)
@@ -84,14 +86,20 @@ describe('/api/finances', () => {
       const alice = await signedInUser('alice@example.com')
       const categoryId = await insertCategory(alice.id, 'Test category A', 'income')
       const transactionId = await insertTransaction(
-        alice.id, '2026-09-01T01:00:00.000Z', { kind: 'income', amount: 300000, categoryId, memo: 'Salary' },
+        alice.id,
+        '2026-09-01T01:00:00.000Z',
+        { kind: 'income', amount: 300000, categoryId, memo: 'Salary' },
       )
 
       const res = await transactionsApi(alice).$get({ query: { month: '2026-09' } })
 
       expect(res.status).toBe(200)
       expect(await res.json()).toEqual([{
-        id: transactionId, occurredAt: '2026-09-01T01:00:00.000Z', kind: 'income', amount: 300000, categoryId,
+        id: transactionId,
+        occurredAt: '2026-09-01T01:00:00.000Z',
+        kind: 'income',
+        amount: 300000,
+        categoryId,
         memo: 'Salary',
       }])
     })
@@ -163,7 +171,11 @@ describe('/api/finances', () => {
 
   describe('POST /api/finances/transactions', () => {
     const body = {
-      occurredAt: '2026-09-27T01:30:00.000Z', kind: 'expense' as const, amount: 1200, categoryId: null, memo: 'Lunch',
+      occurredAt: '2026-09-27T01:30:00.000Z',
+      kind: 'expense' as const,
+      amount: 1200,
+      categoryId: null,
+      memo: 'Lunch',
     }
 
     it('creates a transaction for the signed-in user', async () => {
@@ -245,19 +257,23 @@ describe('/api/finances', () => {
       ['null as the body', null, 'The body must be a JSON object'],
       ['an array as the body', [], 'The body must be a JSON object'],
       [
-        'a timestamp before the year 2000 in Japan time', { ...body, occurredAt: '1999-12-31T14:59:00.000Z' },
+        'a timestamp before the year 2000 in Japan time',
+        { ...body, occurredAt: '1999-12-31T14:59:00.000Z' },
         'occurredAt must be in the years 2000 to 2099 in Japan time',
       ],
       [
-        'a timestamp after the year 2099 in Japan time', { ...body, occurredAt: '2099-12-31T15:00:00.000Z' },
+        'a timestamp after the year 2099 in Japan time',
+        { ...body, occurredAt: '2099-12-31T15:00:00.000Z' },
         'occurredAt must be in the years 2000 to 2099 in Japan time',
       ],
       [
-        'a timestamp with an offset', { ...body, occurredAt: '2026-09-27T10:30:00.000+09:00' },
+        'a timestamp with an offset',
+        { ...body, occurredAt: '2026-09-27T10:30:00.000+09:00' },
         'occurredAt must be a UTC timestamp on the minute',
       ],
       [
-        'a timestamp with seconds', { ...body, occurredAt: '2026-09-27T01:30:15.000Z' },
+        'a timestamp with seconds',
+        { ...body, occurredAt: '2026-09-27T01:30:15.000Z' },
         'occurredAt must be a UTC timestamp on the minute',
       ],
       ['an unknown kind', { ...body, kind: 'transfer' }, 'kind must be expense or income'],
@@ -305,7 +321,11 @@ describe('/api/finances', () => {
 
   describe('PUT /api/finances/transactions/:id', () => {
     const body = {
-      occurredAt: '2026-09-28T03:00:00.000Z', kind: 'income' as const, amount: 5000, categoryId: null, memo: 'Refund',
+      occurredAt: '2026-09-28T03:00:00.000Z',
+      kind: 'income' as const,
+      amount: 5000,
+      categoryId: null,
+      memo: 'Refund',
     }
 
     it('replaces the transaction with the body', async () => {
@@ -325,7 +345,9 @@ describe('/api/finances', () => {
       const alice = await signedInUser('alice@example.com')
       const insertedAt = new Date('2026-09-27T01:30:00.000Z')
       const transactionId = await insertTransaction(
-        alice.id, '2026-09-27T01:30:00.000Z', { createdAt: insertedAt, updatedAt: insertedAt },
+        alice.id,
+        '2026-09-27T01:30:00.000Z',
+        { createdAt: insertedAt, updatedAt: insertedAt },
       )
 
       const res = await transactionsApi(alice)[':id'].$put({ param: { id: String(transactionId) }, json: body })
@@ -355,7 +377,9 @@ describe('/api/finances', () => {
       const alice = await signedInUser('alice@example.com')
       const categoryId = await insertCategory(alice.id, 'Test category A', 'income')
       const transactionId = await insertTransaction(
-        alice.id, '2026-09-27T01:30:00.000Z', { kind: 'income', categoryId },
+        alice.id,
+        '2026-09-27T01:30:00.000Z',
+        { kind: 'income', categoryId },
       )
       const json = { occurredAt: body.occurredAt, kind: body.kind, amount: body.amount, memo: body.memo }
 

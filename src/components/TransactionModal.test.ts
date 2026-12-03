@@ -51,7 +51,11 @@ const fillForm = async (wrapper: ReturnType<typeof mountTransactionModal>) => {
 }
 
 const filledFormBody = {
-  occurredAt: '2026-08-31T15:00:00.000Z', kind: 'income', amount: 1111, categoryId: null, memo: 'テストメモ',
+  occurredAt: '2026-08-31T15:00:00.000Z',
+  kind: 'income',
+  amount: 1111,
+  categoryId: null,
+  memo: 'テストメモ',
 }
 
 const addedTransaction = { id: 1, ...filledFormBody }
@@ -70,18 +74,17 @@ describe('TransactionModal', () => {
   })
 
   describe('adding a transaction', () => {
-    it('opens as an expense at the current minute in Japan time, without a category, with the amount and memo empty',
-      () => {
-        server.use(http.get(categoriesUrl, () => delay('infinite')))
-        const wrapper = mountTransactionModal()
+    it('opens as an expense at the current minute in Japan time, without a category, amount or memo', () => {
+      server.use(http.get(categoriesUrl, () => delay('infinite')))
+      const wrapper = mountTransactionModal()
 
-        expect(wrapper.get<HTMLDialogElement>('dialog').element.open).toBe(true)
-        expect(wrapper.get<HTMLInputElement>('input[value="expense"]').element.checked).toBe(true)
-        expect(wrapper.get<HTMLInputElement>('#transaction-amount').element.value).toBe('')
-        expect(wrapper.get<HTMLInputElement>('#transaction-occurred-at').element.value).toBe('2026-09-01T00:00')
-        expect(chosenCategoryName(wrapper)).toBe('未分類')
-        expect(wrapper.get<HTMLTextAreaElement>('#transaction-memo').element.value).toBe('')
-      })
+      expect(wrapper.get<HTMLDialogElement>('dialog').element.open).toBe(true)
+      expect(wrapper.get<HTMLInputElement>('input[value="expense"]').element.checked).toBe(true)
+      expect(wrapper.get<HTMLInputElement>('#transaction-amount').element.value).toBe('')
+      expect(wrapper.get<HTMLInputElement>('#transaction-occurred-at').element.value).toBe('2026-09-01T00:00')
+      expect(chosenCategoryName(wrapper)).toBe('未分類')
+      expect(wrapper.get<HTMLTextAreaElement>('#transaction-memo').element.value).toBe('')
+    })
 
     it('posts the form as a transaction in UTC and closes', async () => {
       server.use(

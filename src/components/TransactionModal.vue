@@ -35,7 +35,9 @@ watch(kind, (newKind, oldKind) => {
 })
 
 const {
-  data: categories, isPending: isCategoriesPending, isLoadingError: isCategoriesLoadingError,
+  data: categories,
+  isPending: isCategoriesPending,
+  isLoadingError: isCategoriesLoadingError,
 } = useCategoriesQuery()
 
 const categoriesOfKind = computed(() =>

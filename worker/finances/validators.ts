@@ -43,7 +43,8 @@ const KIND_ERROR = 'kind must be expense or income'
 const AMOUNT_ERROR = `amount must be an integer from 1 to ${MAX_AMOUNT}`
 const CATEGORY_ID_ERROR = 'categoryId must be a category ID or null'
 
-export const transactionBodyValidator = zValidator('json',
+export const transactionBodyValidator = zValidator(
+  'json',
   z.object({
     occurredAt: z.string({ error: OCCURRED_AT_FORMAT_ERROR })
       .refine(isMinuteTimestamp, { error: OCCURRED_AT_FORMAT_ERROR, abort: true })
@@ -60,8 +61,7 @@ export const transactionBodyValidator = zValidator('json',
     memo: z.string({ error: 'memo must be a string' })
       .max(MAX_MEMO_LENGTH, { error: `memo must be at most ${MAX_MEMO_LENGTH} characters` })
       .default(''),
-  },
-  { error: 'The body must be a JSON object' }),
+  }, { error: 'The body must be a JSON object' }),
   (result, c) => {
     if (!result.success) {
       return c.json({ error: result.error.issues[0].message }, 400)
@@ -78,12 +78,12 @@ const categoryNameSchema = z.string({ error: 'name must be a string' })
   .min(1, { error: 'name must not be empty' })
   .max(MAX_CATEGORY_NAME_LENGTH, { error: `name must be at most ${MAX_CATEGORY_NAME_LENGTH} characters` })
 
-export const createCategoryBodyValidator = zValidator('json',
+export const createCategoryBodyValidator = zValidator(
+  'json',
   z.object({
     name: categoryNameSchema,
     kind: z.enum(categories.kind.enumValues, { error: KIND_ERROR }),
-  },
-  { error: 'The body must be a JSON object' }),
+  }, { error: 'The body must be a JSON object' }),
   (result, c) => {
     if (!result.success) {
       return c.json({ error: result.error.issues[0].message }, 400)
@@ -91,7 +91,8 @@ export const createCategoryBodyValidator = zValidator('json',
   },
 )
 
-export const renameCategoryBodyValidator = zValidator('json',
+export const renameCategoryBodyValidator = zValidator(
+  'json',
   z.object({ name: categoryNameSchema }, { error: 'The body must be a JSON object' }),
   (result, c) => {
     if (!result.success) {

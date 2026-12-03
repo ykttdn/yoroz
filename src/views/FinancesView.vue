@@ -11,7 +11,12 @@ import DeleteTransactionModal from '../components/DeleteTransactionModal.vue'
 import TransactionModal from '../components/TransactionModal.vue'
 import { useCategoriesQuery } from '../composables/useCategoriesQuery'
 import {
-  currentYearMonth, formatDay, formatTime, formatYearMonth, isListableYearMonth, shiftYearMonth,
+  currentYearMonth,
+  formatDay,
+  formatTime,
+  formatYearMonth,
+  isListableYearMonth,
+  shiftYearMonth,
 } from '../finances/datetime'
 import type { Transaction } from '../types'
 
@@ -97,8 +102,7 @@ const transactionsByDay = computed(() =>
       return groups
     },
     [],
-  ),
-)
+  ))
 
 // The sign tells income from expenses, so the amount doesn't rely on its color alone
 const amountFormat = new Intl.NumberFormat('ja-JP', { signDisplay: 'always' })
