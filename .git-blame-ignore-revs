@@ -1,2 +1,5 @@
 # Limit lines to 120 characters
 2912f93b78176b2f9cfbe3a9b086e0cbf9d23546
+
+# Reformat code for list-style enabled by @stylistic/eslint-plugin v6
+8b6cfed8ff9950cdeed8c2545bbb07b923c7454b
