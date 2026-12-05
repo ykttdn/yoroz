@@ -8,8 +8,11 @@ export const server = setupServer()
 export const recordSentRequests = () => {
   const sentRequests: Request[] = []
   const recordRequest = ({ request }: { request: Request }) => {
-    // Records a copy so that json() on a recorded request doesn't throw after a handler reads the body
-    sentRequests.push(request.clone())
+    // Records a copy so that json() on a recorded request doesn't throw after a handler reads the body. The copy from
+    // clone() alone holds the AbortController behind its signal only weakly, so once garbage collection frees that
+    // controller, aborting the request no longer aborts the copy's signal. Passing the request's signal to a new
+    // Request makes the copy hold its own controller
+    sentRequests.push(new Request(request.clone(), { signal: request.signal }))
   }
   server.events.on('request:start', recordRequest)
   onTestFinished(() => {
