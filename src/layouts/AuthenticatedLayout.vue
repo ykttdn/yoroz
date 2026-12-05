@@ -115,7 +115,7 @@ const mainNavLinks = [
     <ul
       id="user-menu"
       popover
-      class="menu dropdown dropdown-end w-52 rounded-box bg-base-100 shadow-sm [position-anchor:--user-menu]"
+      class="menu dropdown dropdown-end w-52 rounded-box border border-slate-200 bg-base-100 shadow-lg shadow-slate-900/20 [position-anchor:--user-menu]"
     >
       <li class="menu-title text-base-content">
         {{ currentUser.name || currentUser.email }}

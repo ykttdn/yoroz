@@ -6,18 +6,14 @@ import { useRoute } from 'vue-router'
 import { MAX_YEAR, MIN_YEAR } from '../../worker/finances/datetime'
 import { api } from '../api'
 import CategoriesModal from '../components/CategoriesModal.vue'
-import ClampedText from '../components/ClampedText.vue'
 import DeleteTransactionModal from '../components/DeleteTransactionModal.vue'
+import MonthNav from '../components/MonthNav.vue'
+import MonthTotals from '../components/MonthTotals.vue'
+import TransactionList from '../components/TransactionList.vue'
 import TransactionModal from '../components/TransactionModal.vue'
 import { useCategoriesQuery } from '../composables/useCategoriesQuery'
-import {
-  currentYearMonth,
-  formatDay,
-  formatTime,
-  formatYearMonth,
-  isListableYearMonth,
-  shiftYearMonth,
-} from '../finances/datetime'
+import { currentYearMonth, isListableYearMonth } from '../finances/datetime'
+import { transactionMenuButtonId } from '../finances/transactionMenu'
 import type { Transaction } from '../types'
 
 const route = useRoute()
@@ -29,13 +25,6 @@ const transactionToDelete = ref<Transaction>()
 
 const addButton = useTemplateRef('addButton')
 
-const menuButtonId = (transaction: Transaction) => `transaction-${transaction.id}-menu-button`
-
-// showModal closes the menu, so the dialog could not give focus back to the menu item it was opened from and would
-// leave it on the body. Focusing the menu's button before showModal makes the dialog give focus back to that button
-// instead
-const focusMenuButton = (transaction: Transaction) => document.getElementById(menuButtonId(transaction))?.focus()
-
 // Fetching the month again while a modal is open replaces the transaction's row when its day changed and removes it
 // when it left the month or was deleted, so the menu button the dialog gave focus back to may no longer be in the
 // page, leaving focus on the body. The row's current menu button, or the add button when the row is gone, takes focus
@@ -43,7 +32,7 @@ const focusMenuButton = (transaction: Transaction) => document.getElementById(me
 const closeTransactionMenuModal = (transaction: Transaction) => {
   transactionToEdit.value = undefined
   transactionToDelete.value = undefined
-  const focusTarget = document.getElementById(menuButtonId(transaction)) ?? addButton.value
+  const focusTarget = document.getElementById(transactionMenuButtonId(transaction)) ?? addButton.value
   focusTarget?.focus()
 }
 
@@ -54,16 +43,6 @@ const yearMonth = computed(() => {
   }
   return isListableYearMonth(month) ? month : undefined
 })
-
-const linkedYearMonth = (delta: number) => {
-  if (yearMonth.value === undefined) {
-    return undefined
-  }
-  const shifted = shiftYearMonth(yearMonth.value, delta)
-  return isListableYearMonth(shifted) ? shifted : undefined
-}
-const previousYearMonth = computed(() => linkedYearMonth(-1))
-const nextYearMonth = computed(() => linkedYearMonth(1))
 
 const { data: transactions, isPending, isError } = useQuery(() => {
   const month = yearMonth.value
@@ -81,65 +60,100 @@ const { data: transactions, isPending, isError } = useQuery(() => {
   }
 })
 
-// The names are looked up from the categories rather than returned with the transactions, so that renaming a category
-// in CategoriesModal, which fetches only the categories again, changes the names in the list as well
 const { data: categories, isLoadingError: isCategoriesLoadingError } = useCategoriesQuery()
-const categoryNamesById = computed(() =>
-  new Map((categories.value ?? []).map(category => [category.id, category.name])))
-
-// Each transaction is matched only against the group added last, not every group so far, since the API returns the
-// transactions newest first and a day's transactions are always next to each other
-const transactionsByDay = computed(() =>
-  (transactions.value ?? []).reduce<{ heading: string, transactions: Transaction[] }[]>(
-    (groups, transaction) => {
-      const heading = formatDay(transaction.occurredAt)
-      const lastGroup = groups.at(-1)
-      if (lastGroup?.heading === heading) {
-        lastGroup.transactions.push(transaction)
-      } else {
-        groups.push({ heading, transactions: [transaction] })
-      }
-      return groups
-    },
-    [],
-  ))
-
-// The sign tells income from expenses, so the amount doesn't rely on its color alone
-const amountFormat = new Intl.NumberFormat('ja-JP', { signDisplay: 'always' })
-const formatAmount = ({ kind, amount }: Transaction) => amountFormat.format(kind === 'expense' ? -amount : amount)
-
-const menuButtonLabel = (transaction: Transaction) =>
-  `${formatDay(transaction.occurredAt)} ${formatTime(transaction.occurredAt)} ${formatAmount(transaction)}円の操作`
 </script>
 
 <template>
-  <div class="mx-auto flex max-w-3xl flex-col gap-4 p-4">
-    <div class="flex items-center justify-between gap-4">
-      <h1 class="text-xl font-bold">
-        <RouterLink
-          :to="{ query: {} }"
-          class="transition-opacity hover:opacity-70"
-        >
-          家計簿
-        </RouterLink>
-      </h1>
-      <div class="flex gap-2">
+  <!-- pb-26 keeps the fixed add button on narrow screens from covering the last transaction -->
+  <div class="mx-auto flex max-w-280 flex-wrap items-start gap-6 pt-2 pb-26 md:gap-8 md:px-8 md:pt-8 md:pb-12">
+    <div class="@container flex min-w-0 basis-full flex-col gap-4 px-5 md:flex-[1_1_280px] md:rounded-[20px] md:bg-sky-50 md:p-5">
+      <div class="flex items-center justify-between gap-4">
+        <h1 class="text-2xl font-bold tracking-[0.02em] md:text-[28px]">
+          <RouterLink
+            :to="{ query: {} }"
+            class="transition-opacity hover:opacity-70"
+          >
+            家計簿
+          </RouterLink>
+        </h1>
         <button
           type="button"
-          class="btn"
+          class="flex h-11 cursor-pointer items-center gap-1.5 rounded-full bg-slate-200 px-3.5 text-sm font-medium hover:bg-slate-300 md:hidden"
           @click="isManagingCategories = true"
         >
+          <svg
+            class="size-4"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M3 12V4h8l10 10-8 8z" />
+            <circle
+              cx="7.5"
+              cy="7.5"
+              r="1.5"
+            />
+          </svg>
           カテゴリ
         </button>
+      </div>
+      <MonthNav
+        v-if="yearMonth !== undefined"
+        :year-month="yearMonth"
+      />
+      <MonthTotals
+        v-if="!isError && transactions !== undefined && transactions.length > 0"
+        :transactions="transactions"
+      />
+      <div class="fixed inset-x-0 bottom-0 border-t border-slate-200 bg-white px-5 pt-3 pb-7 md:static md:border-t-0 md:bg-transparent md:p-0">
         <button
           ref="addButton"
           type="button"
-          class="btn btn-primary"
+          class="btn h-13 w-full gap-2 rounded-[14px] text-base shadow-none btn-primary md:h-12 md:rounded-xl md:text-[15px]"
           @click="isAddingTransaction = true"
         >
+          <svg
+            class="size-5 md:size-4.5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <path d="M12 5v14M5 12h14" />
+          </svg>
           明細を追加
         </button>
       </div>
+      <button
+        type="button"
+        class="hidden h-12 cursor-pointer items-center justify-center gap-2 rounded-xl bg-slate-200 text-[15px] font-medium hover:bg-slate-300 md:flex"
+        @click="isManagingCategories = true"
+      >
+        <svg
+          class="size-4"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M3 12V4h8l10 10-8 8z" />
+          <circle
+            cx="7.5"
+            cy="7.5"
+            r="1.5"
+          />
+        </svg>
+        カテゴリを管理
+      </button>
     </div>
     <CategoriesModal
       v-if="isManagingCategories"
@@ -159,164 +173,68 @@ const menuButtonLabel = (transaction: Transaction) =>
       :transaction="transactionToDelete"
       @close="closeTransactionMenuModal(transactionToDelete!)"
     />
-    <template v-if="yearMonth === undefined">
-      <div
-        role="alert"
-        class="alert alert-soft alert-error"
-      >
-        <div>
-          <p>表示できない月が指定されています。</p>
-          <p>{{ MIN_YEAR }}年1月から{{ MAX_YEAR }}年12月までの月を指定してください。</p>
+    <div class="flex min-w-0 basis-full flex-col gap-4 md:flex-[999_1_560px]">
+      <template v-if="yearMonth === undefined">
+        <div
+          role="alert"
+          class="mx-5 alert alert-soft alert-error md:mx-0"
+        >
+          <div>
+            <p>表示できない月が指定されています。</p>
+            <p>{{ MIN_YEAR }}年1月から{{ MAX_YEAR }}年12月までの月を指定してください。</p>
+          </div>
         </div>
-      </div>
-      <RouterLink
-        :to="{ query: {} }"
-        class="mx-auto link"
-      >
-        今月の明細を見る
-      </RouterLink>
-    </template>
-    <template v-else>
-      <div class="flex items-center justify-center gap-2">
         <RouterLink
-          v-if="previousYearMonth"
-          :to="{ query: { month: previousYearMonth } }"
-          class="btn btn-circle btn-ghost"
-          aria-label="前の月"
+          :to="{ query: {} }"
+          class="mx-auto link"
         >
-          ‹
+          今月の明細を見る
         </RouterLink>
-        <button
-          v-else
-          type="button"
-          class="btn btn-circle btn-ghost"
-          aria-label="前の月"
-          disabled
+      </template>
+      <template v-else>
+        <div class="hidden items-baseline justify-between px-4 pt-5 md:flex">
+          <h2 class="font-bold">
+            明細
+          </h2>
+          <span
+            v-if="!isPending && !isError"
+            class="text-[13px] text-slate-600"
+          >{{ transactions?.length }}件</span>
+        </div>
+        <p
+          v-if="isCategoriesLoadingError"
+          role="alert"
+          class="mx-5 alert alert-soft alert-error md:mx-0"
         >
-          ‹
-        </button>
-        <h2 class="w-32 text-center text-lg font-bold">
-          {{ formatYearMonth(yearMonth) }}
-        </h2>
-        <RouterLink
-          v-if="nextYearMonth"
-          :to="{ query: { month: nextYearMonth } }"
-          class="btn btn-circle btn-ghost"
-          aria-label="次の月"
+          カテゴリを読み込めませんでした。
+        </p>
+        <span
+          v-if="isPending"
+          role="status"
+          aria-label="読み込み中"
+          class="loading mx-auto loading-spinner"
+        />
+        <p
+          v-else-if="isError"
+          role="alert"
+          class="mx-5 alert alert-soft alert-error md:mx-0"
         >
-          ›
-        </RouterLink>
-        <button
-          v-else
-          type="button"
-          class="btn btn-circle btn-ghost"
-          aria-label="次の月"
-          disabled
+          明細を読み込めませんでした。
+        </p>
+        <p
+          v-else-if="transactions?.length === 0"
+          class="text-center text-slate-600"
         >
-          ›
-        </button>
-      </div>
-      <p
-        v-if="isCategoriesLoadingError"
-        role="alert"
-        class="alert alert-soft alert-error"
-      >
-        カテゴリを読み込めませんでした。
-      </p>
-      <span
-        v-if="isPending"
-        role="status"
-        aria-label="読み込み中"
-        class="loading mx-auto loading-spinner"
-      />
-      <p
-        v-else-if="isError"
-        role="alert"
-        class="alert alert-soft alert-error"
-      >
-        明細を読み込めませんでした。
-      </p>
-      <p
-        v-else-if="transactionsByDay.length === 0"
-        class="text-center text-base-content/60"
-      >
-        この月の明細はありません。
-      </p>
-      <div
-        v-else
-        class="text-sm tabular-nums"
-      >
-        <section
-          v-for="group in transactionsByDay"
-          :key="group.heading"
-        >
-          <h3 class="bg-base-200 px-4 py-2 font-bold">
-            {{ group.heading }}
-          </h3>
-          <ul class="divide-y divide-base-content/5">
-            <li
-              v-for="transaction in group.transactions"
-              :key="transaction.id"
-              class="flex items-center gap-2 py-3 pr-2 pl-4"
-            >
-              <div class="flex min-w-0 grow flex-col gap-0.5">
-                <ClampedText
-                  v-if="transaction.memo"
-                  :text="transaction.memo"
-                />
-                <div class="flex min-w-0 items-center gap-2">
-                  <span class="shrink-0 text-xs text-base-content/60">{{ formatTime(transaction.occurredAt) }}</span>
-                  <span
-                    v-if="transaction.categoryId !== null && categoryNamesById.has(transaction.categoryId)"
-                    class="badge min-w-0 badge-ghost badge-sm"
-                  ><span class="truncate">{{ categoryNamesById.get(transaction.categoryId) }}</span></span>
-                </div>
-              </div>
-              <span
-                class="ml-2 shrink-0 text-base font-bold"
-                :class="transaction.kind === 'expense' ? 'text-red-600' : 'text-green-700'"
-              >{{ formatAmount(transaction) }}<small class="ml-0.5 text-xs">円</small></span>
-              <!-- Without popover, the menu would need its own handling to close on an outside click or on Escape -->
-              <button
-                :id="menuButtonId(transaction)"
-                type="button"
-                class="btn btn-square btn-ghost btn-sm"
-                :aria-label="menuButtonLabel(transaction)"
-                :popovertarget="`transaction-${transaction.id}-menu`"
-                :style="`anchor-name: --transaction-${transaction.id}-menu`"
-              >
-                ⋮
-              </button>
-              <!-- Without the flip, the menu of a row near the bottom of the screen opens below the screen, out of
-                   reach -->
-              <ul
-                :id="`transaction-${transaction.id}-menu`"
-                popover
-                class="menu dropdown dropdown-end w-32 rounded-box bg-base-100 shadow-sm [position-try-fallbacks:flip-block]"
-                :style="`position-anchor: --transaction-${transaction.id}-menu`"
-              >
-                <li>
-                  <button
-                    type="button"
-                    @click="focusMenuButton(transaction); transactionToEdit = transaction"
-                  >
-                    編集
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    class="text-error"
-                    @click="focusMenuButton(transaction); transactionToDelete = transaction"
-                  >
-                    削除
-                  </button>
-                </li>
-              </ul>
-            </li>
-          </ul>
-        </section>
-      </div>
-    </template>
+          この月の明細はありません。
+        </p>
+        <TransactionList
+          v-else-if="transactions !== undefined"
+          :transactions="transactions"
+          :categories="categories"
+          @edit="transactionToEdit = $event"
+          @delete="transactionToDelete = $event"
+        />
+      </template>
+    </div>
   </div>
 </template>
