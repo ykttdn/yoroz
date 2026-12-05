@@ -6,7 +6,7 @@ updates:
       interval: cron
       cronjob: "0 0 */3 * *"
     cooldown:
-      default-days: 7
+      default-days: 3
     versioning-strategy: increase
     groups:
       cloudflare:
@@ -20,4 +20,4 @@ updates:
       interval: cron
       cronjob: "0 0 */3 * *"
     cooldown:
-      default-days: 7
+      default-days: 3
