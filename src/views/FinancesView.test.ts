@@ -119,14 +119,14 @@ describe('FinancesView', () => {
     expect(wrapper.find('[role="status"]').exists()).toBe(false)
     expect(wrapper.findAll('section').map(section => [
       section.get('h3').text(),
-      section.findAll('section > ul > li').map(row => row.findAll('p, span').map(cell => cell.text())),
+      section.findAll('section > ul > li').map(row => row.findAll('p, div > span, li > span').map(cell => cell.text())),
     ])).toEqual([
-      ['9/2(水)', [['テストメモ3', '09:30', '-3,333円']]],
-      ['9/1(火)', [['テストメモ2', '12:30', '-2,222円'], ['00:00', '+1,111円']]],
+      ['9/2(水)', [['テストメモ3', '09:30', '·', '未分類', '−3,333円']]],
+      ['9/1(火)', [['テストメモ2', '12:30', '·', '未分類', '−2,222円'], ['00:00', '·', '未分類', '+1,111円']]],
     ])
   })
 
-  it('shows the category of each transaction in a category, and none for the others', async () => {
+  it('shows the category of each transaction in a category, and 未分類 for the others', async () => {
     const testCategory: Category = { id: 1, name: 'テストカテゴリ1', kind: 'expense' }
     stubTransactions({
       month: '2026-09',
@@ -136,20 +136,22 @@ describe('FinancesView', () => {
 
     const { wrapper } = await mountFinancesViewAt('/finances?month=2026-09')
 
-    expect(wrapper.findAll('section > ul > li').map(row => row.find('.badge').exists() && row.get('.badge').text()))
-      .toEqual(['テストカテゴリ1', false])
+    expect(wrapper.findAll('section > ul > li').map(row => row.findAll('div > span').at(-1)?.text()))
+      .toEqual(['テストカテゴリ1', '未分類'])
   })
 
-  it('lists the transactions with an error when the categories cannot be fetched', async () => {
+  it('lists the transactions without category names, and an error, when the categories cannot be fetched', async () => {
     server.use(
       http.get(categoriesUrl, () => new HttpResponse(null, { status: 500 })),
-      http.get(transactionsUrl, () => HttpResponse.json([expenseOnSeptember1])),
+      http.get(transactionsUrl, () => HttpResponse.json([{ ...expenseOnSeptember1, categoryId: 1 }])),
     )
 
     const { wrapper } = await mountFinancesViewAt('/finances?month=2026-09')
 
     expect(wrapper.get('[role="alert"]').text()).toBe('カテゴリを読み込めませんでした。')
-    expect(wrapper.findAll('section > ul > li')).toHaveLength(1)
+    expect(wrapper.findAll('section > ul > li')
+      .map(row => row.findAll('p, div > span, li > span').map(cell => cell.text())))
+      .toEqual([['テストメモ2', '12:30', '', '−2,222円']])
   })
 
   it('names each menu button after the time and amount of its transaction', async () => {
@@ -158,19 +160,77 @@ describe('FinancesView', () => {
     const { wrapper } = await mountFinancesViewAt('/finances?month=2026-09')
 
     expect(wrapper.findAll('[popovertarget]').map(button => button.attributes('aria-label'))).toEqual([
-      '9/1(火) 12:30 -2,222円の操作',
+      '9/1(火) 12:30 −2,222円の操作',
       '9/1(火) 00:00 +1,111円の操作',
     ])
   })
 
-  it('colors expenses red and income green', async () => {
+  it('colors the amounts of income in the accent color, and not those of expenses', async () => {
     stubTransactions({ month: '2026-09', transactions: [expenseOnSeptember1, incomeAtStartOfSeptember] })
 
     const { wrapper } = await mountFinancesViewAt('/finances?month=2026-09')
 
-    const amounts = wrapper.findAll('section > ul > li').map(row => row.findAll('span').at(-1)?.classes())
-    expect(amounts[0]).toContain('text-red-600')
-    expect(amounts[1]).toContain('text-green-700')
+    const amounts = wrapper.findAll('section > ul > li').map(row => row.get('li > span').classes())
+    expect(amounts[0]).not.toContain('text-blue-600')
+    expect(amounts[1]).toContain('text-blue-600')
+  })
+
+  it('shows the balance of each day next to its heading', async () => {
+    stubTransactions({
+      month: '2026-09',
+      transactions: [expenseOnSeptember2, expenseOnSeptember1, incomeAtStartOfSeptember],
+    })
+
+    const { wrapper } = await mountFinancesViewAt('/finances?month=2026-09')
+
+    expect(wrapper.findAll('section > div').map(heading => heading.findAll('h3, div > span').map(cell => cell.text())))
+      .toEqual([['9/2(水)', 'この日の収支−3,333'], ['9/1(火)', 'この日の収支−1,111']])
+  })
+
+  it('sums the income and expenses of the month and their balance', async () => {
+    stubTransactions({
+      month: '2026-09',
+      transactions: [expenseOnSeptember2, expenseOnSeptember1, incomeAtStartOfSeptember],
+    })
+
+    const { wrapper } = await mountFinancesViewAt('/finances?month=2026-09')
+
+    expect(wrapper.findAll('dl > div').map(total => [total.get('dt').text(), total.get('dd').text()]))
+      .toEqual([
+        ['収支', '−4,444円'],
+        ['収入', '+1,111円'],
+        ['支出', '−5,555円'],
+      ])
+  })
+
+  it('shows a balance of zero without a sign', async () => {
+    stubTransactions({
+      month: '2026-09',
+      transactions: [expenseOnSeptember1, { ...incomeAtStartOfSeptember, amount: expenseOnSeptember1.amount }],
+    })
+
+    const { wrapper } = await mountFinancesViewAt('/finances?month=2026-09')
+
+    expect(wrapper.findAll('dl > div').map(total => total.get('dd').text())).toEqual(['0円', '+2,222円', '−2,222円'])
+  })
+
+  it('shows no totals of the month when it has no transactions', async () => {
+    stubTransactions({ month: '2026-09', transactions: [] })
+
+    const { wrapper } = await mountFinancesViewAt('/finances?month=2026-09')
+
+    expect(wrapper.find('dl').exists()).toBe(false)
+  })
+
+  it('shows no totals of the month when its transactions cannot be fetched', async () => {
+    server.use(
+      http.get(categoriesUrl, () => HttpResponse.json([])),
+      http.get(transactionsUrl, () => new HttpResponse(null, { status: 500 })),
+    )
+
+    const { wrapper } = await mountFinancesViewAt('/finances?month=2026-09')
+
+    expect(wrapper.find('dl').exists()).toBe(false)
   })
 
   it('shows this month in Japan time when the query has no month', async () => {
