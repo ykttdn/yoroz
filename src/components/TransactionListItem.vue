@@ -1,0 +1,114 @@
+<script setup lang="ts">
+import { computed, useTemplateRef } from 'vue'
+
+import { formatSignedAmount, signedAmountOf } from '../finances/amount'
+import { formatDay, formatTime } from '../finances/datetime'
+import { transactionMenuButtonId } from '../finances/transactionMenu'
+import type { Transaction } from '../types'
+import ClampedText from './ClampedText.vue'
+
+const props = defineProps<{ transaction: Transaction, categoryName: string }>()
+
+const emit = defineEmits<{ edit: [], delete: [] }>()
+
+// FinancesView opens a modal on edit and delete, and showModal closes the menu along with the menu item the modal was
+// opened from. The menu items focus menuButton before emitting, so that the dialog gives focus back to menuButton
+// rather than to the body when it closes
+const menuButton = useTemplateRef('menuButton')
+
+const menuId = computed(() => `transaction-${props.transaction.id}-menu`)
+
+const formattedAmount = computed(() => formatSignedAmount(signedAmountOf(props.transaction)))
+
+const menuButtonLabel = computed(() => {
+  const { occurredAt } = props.transaction
+  return `${formatDay(occurredAt)} ${formatTime(occurredAt)} ${formattedAmount.value}円の操作`
+})
+</script>
+
+<template>
+  <li class="flex min-h-16 items-center gap-3 py-2.5 pr-2 pl-5 md:min-h-15 md:gap-3.5 md:py-2 md:pr-1 md:pl-4">
+    <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+      <ClampedText
+        v-if="transaction.memo"
+        :text="transaction.memo"
+        class="min-w-0 text-[15px] leading-5.5 font-medium"
+      />
+      <div class="flex min-w-0 gap-1 text-xs text-slate-600 md:text-[13px]">
+        <span class="shrink-0">{{ formatTime(transaction.occurredAt) }}</span>
+        <span
+          v-if="categoryName"
+          aria-hidden="true"
+        >·</span>
+        <span class="truncate">{{ categoryName }}</span>
+      </div>
+    </div>
+    <span
+      class="shrink-0 text-base font-semibold md:min-w-26 md:text-right"
+      :class="{ 'text-blue-600': transaction.kind === 'income' }"
+    >{{ formattedAmount }}<span
+      class="ml-0.5 text-xs font-medium"
+      :class="{ 'text-slate-600': transaction.kind === 'expense' }"
+    >円</span></span>
+    <!-- popover closes the menu on an outside click and on Escape, so that the menu needs no listeners of its own to
+         close it -->
+    <button
+      :id="transactionMenuButtonId(transaction)"
+      ref="menuButton"
+      type="button"
+      class="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-500 hover:bg-slate-100"
+      :aria-label="menuButtonLabel"
+      :popovertarget="menuId"
+      :style="`anchor-name: --${menuId}`"
+    >
+      <svg
+        class="size-4.5"
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        aria-hidden="true"
+      >
+        <circle
+          cx="12"
+          cy="5"
+          r="1.7"
+        />
+        <circle
+          cx="12"
+          cy="12"
+          r="1.7"
+        />
+        <circle
+          cx="12"
+          cy="19"
+          r="1.7"
+        />
+      </svg>
+    </button>
+    <!-- flip-block opens the menu above its button when there is no room below, so that the menu of a row near the
+         bottom of the screen is within reach -->
+    <ul
+      :id="menuId"
+      popover
+      class="menu dropdown dropdown-end w-32 rounded-box border border-slate-200 bg-base-100 shadow-lg shadow-slate-900/20 [position-try-fallbacks:flip-block]"
+      :style="`position-anchor: --${menuId}`"
+    >
+      <li>
+        <button
+          type="button"
+          @click="menuButton?.focus(); emit('edit')"
+        >
+          編集
+        </button>
+      </li>
+      <li>
+        <button
+          type="button"
+          class="text-error"
+          @click="menuButton?.focus(); emit('delete')"
+        >
+          削除
+        </button>
+      </li>
+    </ul>
+  </li>
+</template>
