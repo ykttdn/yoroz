@@ -29,7 +29,7 @@
     "@tanstack/vue-query": "5.107.1",
     "@vueuse/core": "15.0.0",
     "drizzle-orm": "0.45.4",
-    "hono": "4.13.19",
+    "hono": "4.13.23",
     "vue": "3.5.45",
     "vue-router": "5.5.1",
     "zod": "4.6.7"
