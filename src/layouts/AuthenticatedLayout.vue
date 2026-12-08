@@ -145,24 +145,32 @@ const mainNavLinks = [
   <dialog
     v-if="sessionEnded"
     ref="sessionEndedDialog"
-    class="modal"
+    class="modal modal-bottom bg-slate-900/40 md:modal-middle"
     aria-labelledby="session-ended-title"
     @cancel.prevent
     @close="openSessionEndedDialog"
   >
-    <div class="modal-box flex flex-col gap-4">
+    <div
+      class="modal-box flex flex-col gap-5 rounded-t-3xl px-5 pt-2 pb-7 shadow-xl shadow-slate-900/20 md:max-w-130 md:rounded-[20px] md:px-7 md:pt-6"
+    >
+      <span
+        aria-hidden="true"
+        class="h-1 w-10 self-center rounded-full bg-slate-300 md:hidden"
+      />
       <h2
         id="session-ended-title"
-        class="text-lg font-bold"
+        class="text-lg font-bold md:text-xl"
       >
         {{ sessionEndedMessages[sessionEnded].title }}
       </h2>
-      <p>{{ sessionEndedMessages[sessionEnded].body }}</p>
-      <div class="modal-action">
+      <p class="text-[15px]">
+        {{ sessionEndedMessages[sessionEnded].body }}
+      </p>
+      <div class="mt-1 flex flex-col md:flex-row md:justify-end">
         <button
           v-if="sessionEnded === 'switched'"
           type="button"
-          class="btn btn-primary"
+          class="btn h-13 rounded-[14px] text-base shadow-none btn-primary md:h-11 md:min-w-30 md:rounded-xl md:px-6 md:text-[15px]"
           @click="reload"
         >
           再読み込み
@@ -171,7 +179,7 @@ const mainNavLinks = [
         <a
           v-else
           href="/auth/google"
-          class="btn btn-primary"
+          class="btn h-13 rounded-[14px] text-base shadow-none btn-primary md:h-11 md:min-w-30 md:rounded-xl md:px-6 md:text-[15px]"
         >Google でログイン</a>
       </div>
     </div>

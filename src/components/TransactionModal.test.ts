@@ -31,10 +31,11 @@ const transactionToEditUrl = `/api/finances/transactions/${transactionToEdit.id}
 type TransactionBody = Omit<Transaction, 'id'>
 
 const chosenCategoryName = (wrapper: ReturnType<typeof mountTransactionModal>) =>
-  wrapper.get<HTMLSelectElement>('#transaction-category').element.selectedOptions[0]?.text.trim()
+  wrapper.findAll('#transaction-category label')
+    .find(label => label.get<HTMLInputElement>('input').element.checked)?.text()
 
 const listedCategoryNames = (wrapper: ReturnType<typeof mountTransactionModal>) =>
-  wrapper.findAll('#transaction-category option').map(option => option.text())
+  wrapper.findAll('#transaction-category label').map(label => label.text())
 
 const mountTransactionModal = (props: { transaction?: Transaction } = {}, queryClient = createQueryClient()) =>
   mount(TransactionModal, {
@@ -84,6 +85,14 @@ describe('TransactionModal', () => {
       expect(wrapper.get<HTMLInputElement>('#transaction-occurred-at').element.value).toBe('2026-09-01T00:00')
       expect(chosenCategoryName(wrapper)).toBe('未分類')
       expect(wrapper.get<HTMLTextAreaElement>('#transaction-memo').element.value).toBe('')
+    })
+
+    it('marks the chosen kind to take focus when the modal opens', () => {
+      server.use(http.get(categoriesUrl, () => delay('infinite')))
+      const wrapper = mountTransactionModal()
+
+      expect(wrapper.findAll('[autofocus]').map(element => element.element))
+        .toEqual([wrapper.get('input[value="expense"]').element])
     })
 
     it('posts the form as a transaction in UTC and closes', async () => {
@@ -199,7 +208,7 @@ describe('TransactionModal', () => {
 
       await fillForm(wrapper)
       await flushPromises()
-      await wrapper.get('#transaction-category').setValue(String(incomeCategory.id))
+      await wrapper.get(`#transaction-category input[value="${incomeCategory.id}"]`).setValue()
       await wrapper.get('form').trigger('submit')
 
       await vi.waitFor(() => expect(wrapper.get<HTMLDialogElement>('dialog').element.open).toBe(false))
@@ -249,7 +258,7 @@ describe('TransactionModal', () => {
       await flushPromises()
 
       await wrapper.get('input[value="income"]').setValue()
-      await wrapper.get('#transaction-category').setValue(String(incomeCategory.id))
+      await wrapper.get(`#transaction-category input[value="${incomeCategory.id}"]`).setValue()
       await wrapper.get('input[value="expense"]').setValue()
 
       expect(chosenCategoryName(wrapper)).toBe('テスト支出カテゴリ')
@@ -340,7 +349,7 @@ describe('TransactionModal', () => {
   })
 
   describe('while the request is pending', () => {
-    it('disables the submit and cancel buttons', async () => {
+    it('disables the submit, cancel and close buttons', async () => {
       server.use(
         http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
         http.post(transactionsUrl, () => delay('infinite')),
@@ -353,6 +362,7 @@ describe('TransactionModal', () => {
 
       expect(getButtonByText(wrapper, '登録').attributes()).toHaveProperty('disabled')
       expect(getButtonByText(wrapper, 'キャンセル').attributes()).toHaveProperty('disabled')
+      expect(wrapper.get('button[aria-label="閉じる"]').attributes()).toHaveProperty('disabled')
     })
 
     it('keeps Escape from closing the modal', async () => {
@@ -382,7 +392,22 @@ describe('TransactionModal', () => {
     const sentRequests = recordSentRequests()
     const wrapper = mountTransactionModal()
 
+    await fillForm(wrapper)
     await getButtonByText(wrapper, 'キャンセル').trigger('click')
+    await flushPromises()
+
+    expect(sentRequests.filter(request => request.method !== 'GET')).toEqual([])
+    expect(wrapper.get<HTMLDialogElement>('dialog').element.open).toBe(false)
+    expect(wrapper.emitted('close')).toHaveLength(1)
+  })
+
+  it('closes without saving anything when the close button is pressed', async () => {
+    server.use(http.get(categoriesUrl, () => delay('infinite')))
+    const sentRequests = recordSentRequests()
+    const wrapper = mountTransactionModal()
+
+    await fillForm(wrapper)
+    await wrapper.get('button[aria-label="閉じる"]').trigger('click')
     await flushPromises()
 
     expect(sentRequests.filter(request => request.method !== 'GET')).toEqual([])
