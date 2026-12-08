@@ -2,6 +2,7 @@
 import { useEventListener } from '@vueuse/core'
 import { useTemplateRef, watch } from 'vue'
 
+import userIconUrl from '../assets/icons/user.svg?no-inline'
 import { fetchUser } from '../auth'
 import { currentUser, sessionEnded } from '../session'
 
@@ -95,19 +96,9 @@ const mainNavLinks = [
         <span class="flex size-8 items-center justify-center rounded-full bg-blue-100 text-blue-600 md:size-8.5">
           <svg
             class="size-4.5"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
             aria-hidden="true"
           >
-            <circle
-              cx="12"
-              cy="8"
-              r="4"
-            />
-            <path d="M4 21a8 8 0 0 1 16 0" />
+            <use :href="`${userIconUrl}#icon`" />
           </svg>
         </span>
       </button>

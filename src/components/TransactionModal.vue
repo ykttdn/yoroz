@@ -5,6 +5,8 @@ import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
 
 import { MAX_AMOUNT, MAX_MEMO_LENGTH } from '../../worker/finances/limits'
 import { api, isNotFound, ResponseError } from '../api'
+import check2IconUrl from '../assets/icons/check-2.svg?no-inline'
+import close18IconUrl from '../assets/icons/close-1.8.svg?no-inline'
 import { CATEGORIES_QUERY_KEY, useCategoriesQuery } from '../composables/useCategoriesQuery'
 import { usePreventCloseWhilePending } from '../composables/usePreventCloseWhilePending'
 import { fromDateTimeLocal, MAX_DATE_TIME_LOCAL, MIN_DATE_TIME_LOCAL, toDateTimeLocal } from '../finances/datetime'
@@ -172,14 +174,9 @@ const preventCloseWhilePending = usePreventCloseWhilePending(isPending)
         >
           <svg
             class="size-5"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
             aria-hidden="true"
           >
-            <path d="M6 6l12 12M18 6L6 18" />
+            <use :href="`${close18IconUrl}#icon`" />
           </svg>
         </button>
       </div>
@@ -268,15 +265,9 @@ const preventCloseWhilePending = usePreventCloseWhilePending(isPending)
             >
             <svg
               class="hidden size-4 shrink-0 group-has-checked:block"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
               aria-hidden="true"
             >
-              <path d="M5 12l5 5 9-10" />
+              <use :href="`${check2IconUrl}#icon`" />
             </svg>
             <span class="min-w-0">{{ choice.label }}</span>
           </label>

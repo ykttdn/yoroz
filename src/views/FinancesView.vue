@@ -5,6 +5,8 @@ import { useRoute } from 'vue-router'
 
 import { MAX_YEAR, MIN_YEAR } from '../../worker/finances/datetime'
 import { api } from '../api'
+import plusIconUrl from '../assets/icons/plus.svg?no-inline'
+import tagIconUrl from '../assets/icons/tag.svg?no-inline'
 import CategoriesModal from '../components/CategoriesModal.vue'
 import DeleteTransactionModal from '../components/DeleteTransactionModal.vue'
 import MonthNav from '../components/MonthNav.vue'
@@ -83,20 +85,9 @@ const { data: categories, isLoadingError: isCategoriesLoadingError } = useCatego
         >
           <svg
             class="size-4"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
             aria-hidden="true"
           >
-            <path d="M3 12V4h8l10 10-8 8z" />
-            <circle
-              cx="7.5"
-              cy="7.5"
-              r="1.5"
-            />
+            <use :href="`${tagIconUrl}#icon`" />
           </svg>
           カテゴリ
         </button>
@@ -118,14 +109,9 @@ const { data: categories, isLoadingError: isCategoriesLoadingError } = useCatego
         >
           <svg
             class="size-5 md:size-4.5"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
             aria-hidden="true"
           >
-            <path d="M12 5v14M5 12h14" />
+            <use :href="`${plusIconUrl}#icon`" />
           </svg>
           明細を追加
         </button>
@@ -137,20 +123,9 @@ const { data: categories, isLoadingError: isCategoriesLoadingError } = useCatego
       >
         <svg
           class="size-4"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.8"
-          stroke-linecap="round"
-          stroke-linejoin="round"
           aria-hidden="true"
         >
-          <path d="M3 12V4h8l10 10-8 8z" />
-          <circle
-            cx="7.5"
-            cy="7.5"
-            r="1.5"
-          />
+          <use :href="`${tagIconUrl}#icon`" />
         </svg>
         カテゴリを管理
       </button>

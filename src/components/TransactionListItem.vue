@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, useTemplateRef } from 'vue'
 
+import ellipsisVerticalIconUrl from '../assets/icons/ellipsis-vertical.svg?no-inline'
 import { formatSignedAmount, signedAmountOf } from '../finances/amount'
 import { formatDay, formatTime } from '../finances/datetime'
 import { transactionMenuButtonId } from '../finances/transactionMenu'
@@ -63,25 +64,9 @@ const menuButtonLabel = computed(() => {
     >
       <svg
         class="size-4.5"
-        viewBox="0 0 24 24"
-        fill="currentColor"
         aria-hidden="true"
       >
-        <circle
-          cx="12"
-          cy="5"
-          r="1.7"
-        />
-        <circle
-          cx="12"
-          cy="12"
-          r="1.7"
-        />
-        <circle
-          cx="12"
-          cy="19"
-          r="1.7"
-        />
+        <use :href="`${ellipsisVerticalIconUrl}#icon`" />
       </svg>
     </button>
     <!-- flip-block opens the menu above its button when there is no room below, so that the menu of a row near the

@@ -2,6 +2,8 @@
 import { onMounted, useTemplateRef, watch } from 'vue'
 
 import { MAX_CATEGORY_NAME_LENGTH } from '../../worker/finances/limits'
+import check15IconUrl from '../assets/icons/check-1.5.svg?no-inline'
+import close15IconUrl from '../assets/icons/close-1.5.svg?no-inline'
 
 const { inputLabel, submitLabel, isPending } = defineProps<{
   inputLabel: string
@@ -49,14 +51,9 @@ watch(name, () => {
     >
       <svg
         class="size-5"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.5"
-        stroke-linecap="round"
         aria-hidden="true"
       >
-        <path d="M6 6l12 12M18 6L6 18" />
+        <use :href="`${close15IconUrl}#icon`" />
       </svg>
     </button>
     <button
@@ -72,15 +69,9 @@ watch(name, () => {
       <svg
         v-else
         class="size-5"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.5"
-        stroke-linecap="round"
-        stroke-linejoin="round"
         aria-hidden="true"
       >
-        <path d="M5 12.5l4.5 4.5L19 7" />
+        <use :href="`${check15IconUrl}#icon`" />
       </svg>
     </button>
   </form>
