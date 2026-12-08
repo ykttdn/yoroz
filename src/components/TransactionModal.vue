@@ -19,6 +19,11 @@ const dialog = useTemplateRef('dialog')
 
 onMounted(() => dialog.value?.showModal())
 
+const kindChoices = [
+  { value: 'expense', label: '支出' },
+  { value: 'income', label: '収入' },
+] as const
+
 const kind = ref<Transaction['kind']>(transaction?.kind ?? 'expense')
 const amount = ref<number | ''>(transaction?.amount ?? '')
 const occurredAt = ref(toDateTimeLocal(transaction ? new Date(transaction.occurredAt) : new Date()))
@@ -45,6 +50,20 @@ const categoriesOfKind = computed(() =>
 
 const isChosenCategoryListed = computed(() =>
   categoryId.value === null || categoriesOfKind.value.some(category => category.id === categoryId.value))
+
+const categoryChoices = computed(() => {
+  const choices = [
+    { id: null, label: '未分類', isDisabled: false },
+    ...categoriesOfKind.value.map(category => ({ id: category.id, label: category.name, isDisabled: false })),
+  ]
+  if (!isChosenCategoryListed.value) {
+    const label = isCategoriesPending.value
+      ? '読み込み中…'
+      : isCategoriesLoadingError.value ? '選択中のカテゴリ' : '不明なカテゴリ'
+    choices.push({ id: categoryId.value, label, isDisabled: true })
+  }
+  return choices
+})
 
 const memoTextarea = useTemplateRef('memoTextarea')
 
@@ -124,128 +143,162 @@ const preventCloseWhilePending = usePreventCloseWhilePending(isPending)
 <template>
   <dialog
     ref="dialog"
-    class="modal"
+    class="modal modal-bottom bg-slate-900/40 md:modal-middle"
     aria-labelledby="transaction-modal-title"
     @cancel="preventCloseWhilePending"
     @close="emit('close')"
   >
     <form
-      class="modal-box flex flex-col gap-4"
+      class="modal-box flex flex-col gap-5 rounded-t-3xl px-5 pt-2 pb-7 shadow-xl shadow-slate-900/20 md:max-w-130 md:rounded-[20px] md:px-7 md:pt-6"
       @submit.prevent="mutate()"
     >
-      <h2
-        id="transaction-modal-title"
-        class="text-lg font-bold"
-      >
-        {{ transaction ? '明細を編集' : '明細を追加' }}
-      </h2>
-      <div class="fieldset">
-        <!-- The legend and the buttons aren't items of the outer grid, so they get none of its gap and the padding
-             adds the same space -->
-        <fieldset class="pt-1.5">
-          <legend class="fieldset-legend">
-            収支
-          </legend>
-          <div class="join">
+      <span
+        aria-hidden="true"
+        class="h-1 w-10 self-center rounded-full bg-slate-300 md:hidden"
+      />
+      <div class="-mt-1 flex items-center justify-between md:mt-0">
+        <h2
+          id="transaction-modal-title"
+          class="text-lg font-bold md:text-xl"
+        >
+          {{ transaction ? '明細を編集' : '明細を追加' }}
+        </h2>
+        <button
+          type="button"
+          class="-mr-2.5 flex size-11 cursor-pointer items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+          aria-label="閉じる"
+          :disabled="isPending"
+          @click="dialog?.close()"
+        >
+          <svg
+            class="size-5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+      </div>
+      <fieldset class="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
+        <legend class="sr-only">
+          収支
+        </legend>
+        <label
+          v-for="kindChoice in kindChoices"
+          :key="kindChoice.value"
+          class="flex h-11 cursor-pointer items-center justify-center rounded-[9px] text-sm font-medium text-slate-600 has-checked:bg-white has-checked:font-semibold has-checked:text-slate-900 has-focus-visible:outline-2 has-focus-visible:outline-blue-600"
+        >
+          <input
+            v-model="kind"
+            type="radio"
+            name="kind"
+            :value="kindChoice.value"
+            :autofocus="kindChoice.value === kind"
+            class="sr-only"
+          >
+          {{ kindChoice.label }}
+        </label>
+      </fieldset>
+      <div class="flex flex-col gap-5 md:grid md:grid-cols-2 md:gap-4">
+        <div class="flex min-w-0 flex-col gap-1.5">
+          <label
+            for="transaction-amount"
+            class="text-[13px] font-medium text-slate-600"
+          >金額</label>
+          <div
+            class="flex items-baseline gap-1.5 border-b-2 border-blue-600 pb-2 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-slate-900 md:h-12 md:items-center md:rounded-xl md:border-2 md:px-3.5 md:pb-0"
+          >
             <input
-              v-model="kind"
-              type="radio"
-              name="kind"
-              value="expense"
-              class="btn join-item"
-              aria-label="支出"
+              id="transaction-amount"
+              v-model="amount"
+              type="number"
+              inputmode="numeric"
+              min="1"
+              :max="MAX_AMOUNT"
+              step="1"
+              required
+              class="min-w-0 flex-1 [appearance:textfield] bg-transparent text-4xl font-semibold tracking-[-0.02em] tabular-nums outline-none md:text-right md:text-xl md:tracking-normal [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
             >
-            <input
-              v-model="kind"
-              type="radio"
-              name="kind"
-              value="income"
-              class="btn join-item"
-              aria-label="収入"
-            >
+            <span
+              aria-hidden="true"
+              class="text-lg font-medium text-slate-600 md:text-[15px] md:font-normal"
+            >円</span>
           </div>
-        </fieldset>
-        <label
-          for="transaction-amount"
-          class="fieldset-legend"
-        >金額（円）</label>
-        <input
-          id="transaction-amount"
-          v-model="amount"
-          type="number"
-          inputmode="numeric"
-          min="1"
-          :max="MAX_AMOUNT"
-          step="1"
-          required
-          class="input w-full"
-        >
-        <label
-          for="transaction-occurred-at"
-          class="fieldset-legend"
-        >日時</label>
-        <input
-          id="transaction-occurred-at"
-          v-model="occurredAt"
-          type="datetime-local"
-          :min="MIN_DATE_TIME_LOCAL"
-          :max="MAX_DATE_TIME_LOCAL"
-          required
-          class="input w-full"
-        >
-        <label
-          for="transaction-category"
-          class="fieldset-legend"
-        >カテゴリ</label>
-        <select
-          id="transaction-category"
-          v-model="categoryId"
-          class="select w-full [&::picker(select)]:border-base-content/20"
-        >
-          <option :value="null">
-            未分類
-          </option>
-          <option
-            v-for="category in categoriesOfKind"
-            :key="category.id"
-            :value="category.id"
+        </div>
+        <div class="flex min-w-0 flex-col gap-1.5">
+          <label
+            for="transaction-occurred-at"
+            class="text-[13px] font-medium text-slate-600"
+          >日時</label>
+          <input
+            id="transaction-occurred-at"
+            v-model="occurredAt"
+            type="datetime-local"
+            :min="MIN_DATE_TIME_LOCAL"
+            :max="MAX_DATE_TIME_LOCAL"
+            required
+            class="input w-full border-slate-300 text-[15px] tabular-nums"
           >
-            {{ category.name }}
-          </option>
-          <!-- Adds a disabled option holding categoryId so that the select doesn't show blank while the chosen category
-               isn't in the list: before the categories arrive, when fetching them failed, or after it was deleted
-               elsewhere -->
-          <option
-            v-if="!isChosenCategoryListed"
-            :value="categoryId"
-            disabled
+        </div>
+      </div>
+      <fieldset
+        id="transaction-category"
+        class="flex flex-col gap-2"
+      >
+        <legend class="mb-2 text-[13px] font-medium text-slate-600">
+          カテゴリ
+        </legend>
+        <div class="flex flex-wrap gap-2">
+          <label
+            v-for="choice in categoryChoices"
+            :key="String(choice.id)"
+            class="group flex min-h-11 max-w-full cursor-pointer items-center gap-1.5 rounded-[22px] border border-slate-300 px-3.5 py-2 text-sm has-checked:border-blue-600 has-checked:bg-blue-100 has-checked:pl-3 has-checked:font-semibold has-checked:text-blue-700 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-blue-600 has-disabled:cursor-default"
           >
-            <template v-if="isCategoriesPending">
-              読み込み中…
-            </template>
-            <template v-else-if="isCategoriesLoadingError">
-              選択中のカテゴリ
-            </template>
-            <template v-else>
-              不明なカテゴリ
-            </template>
-          </option>
-        </select>
+            <input
+              v-model="categoryId"
+              type="radio"
+              name="category"
+              :value="choice.id"
+              :disabled="choice.isDisabled"
+              class="sr-only"
+            >
+            <svg
+              class="hidden size-4 shrink-0 group-has-checked:block"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M5 12l5 5 9-10" />
+            </svg>
+            <span class="min-w-0">{{ choice.label }}</span>
+          </label>
+        </div>
         <p
           v-if="isCategoriesLoadingError"
-          class="label text-error"
+          class="text-sm text-error"
         >
           カテゴリを読み込めませんでした。
         </p>
+      </fieldset>
+      <div class="flex flex-col gap-1.5">
         <label
           for="transaction-memo"
-          class="fieldset-legend"
+          class="text-[13px] font-medium text-slate-600"
         >メモ</label>
         <textarea
           id="transaction-memo"
           ref="memoTextarea"
           v-model="memo"
-          class="textarea w-full"
+          rows="2"
+          class="textarea min-h-0 w-full border-slate-300 px-3.5 py-3 text-[15px] leading-normal"
         />
       </div>
       <p
@@ -263,10 +316,10 @@ const preventCloseWhilePending = usePreventCloseWhilePending(isPending)
           {{ transaction ? '保存できませんでした。' : '登録できませんでした。' }}
         </template>
       </p>
-      <div class="modal-action justify-between">
+      <div class="mt-1 grid grid-cols-[1fr_2fr] gap-2.5 md:flex md:justify-end">
         <button
           type="button"
-          class="btn btn-ghost"
+          class="btn h-13 rounded-[14px] border-0 bg-slate-100 text-[15px] font-medium shadow-none hover:bg-slate-200 md:h-11 md:rounded-xl md:px-5"
           :disabled="isPending"
           @click="dialog?.close()"
         >
@@ -275,7 +328,7 @@ const preventCloseWhilePending = usePreventCloseWhilePending(isPending)
         <button
           ref="submitButton"
           type="submit"
-          class="btn btn-primary"
+          class="btn h-13 rounded-[14px] text-base shadow-none btn-primary md:h-11 md:min-w-30 md:rounded-xl md:px-6 md:text-[15px]"
           :disabled="isPending"
         >
           <span
