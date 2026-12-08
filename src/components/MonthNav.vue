@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
+import chevronLeftIconUrl from '../assets/icons/chevron-left.svg?no-inline'
+import chevronRightIconUrl from '../assets/icons/chevron-right.svg?no-inline'
 import { formatYearMonth, isListableYearMonth, shiftYearMonth } from '../finances/datetime'
 
 const props = defineProps<{ yearMonth: string }>()
@@ -26,15 +28,9 @@ const nextYearMonth = computed(() => linkedYearMonth(1))
     >
       <svg
         class="size-5"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
         aria-hidden="true"
       >
-        <path d="M15 6l-6 6 6 6" />
+        <use :href="`${chevronLeftIconUrl}#icon`" />
       </svg>
     </RouterLink>
     <button
@@ -46,15 +42,9 @@ const nextYearMonth = computed(() => linkedYearMonth(1))
     >
       <svg
         class="size-5"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
         aria-hidden="true"
       >
-        <path d="M15 6l-6 6 6 6" />
+        <use :href="`${chevronLeftIconUrl}#icon`" />
       </svg>
     </button>
     <h2 class="font-semibold">
@@ -68,15 +58,9 @@ const nextYearMonth = computed(() => linkedYearMonth(1))
     >
       <svg
         class="size-5"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
         aria-hidden="true"
       >
-        <path d="M9 6l6 6-6 6" />
+        <use :href="`${chevronRightIconUrl}#icon`" />
       </svg>
     </RouterLink>
     <button
@@ -88,15 +72,9 @@ const nextYearMonth = computed(() => linkedYearMonth(1))
     >
       <svg
         class="size-5"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
         aria-hidden="true"
       >
-        <path d="M9 6l6 6-6 6" />
+        <use :href="`${chevronRightIconUrl}#icon`" />
       </svg>
     </button>
   </nav>
