@@ -382,6 +382,7 @@ describe('TransactionModal', () => {
     const sentRequests = recordSentRequests()
     const wrapper = mountTransactionModal()
 
+    await fillForm(wrapper)
     await getButtonByText(wrapper, 'キャンセル').trigger('click')
     await flushPromises()
 
