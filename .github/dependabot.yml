@@ -13,6 +13,25 @@ updates:
         patterns:
           - wrangler
           - "@cloudflare/*"
+      drizzle:
+        patterns:
+          - "drizzle-*"
+      lint-test-types:
+        patterns:
+          - "*eslint*"
+          - jiti
+          - vitest
+          - "@vue/test-utils"
+          - msw
+          - happy-dom
+          - typescript
+          - vue-tsc
+          - "@vue/tsconfig"
+          - "@types/*"
+        update-types: [minor, patch]
+      app:
+        patterns: ["*"]
+        update-types: [minor, patch]
 
   - package-ecosystem: github-actions
     directory: /
