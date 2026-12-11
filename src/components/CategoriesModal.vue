@@ -4,7 +4,9 @@ import { until } from '@vueuse/core'
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
 
 import { api, isNotFound, ResponseError } from '../api'
+import close18IconUrl from '../assets/icons/close-1.8.svg?no-inline'
 import pencilIconUrl from '../assets/icons/pencil.svg?no-inline'
+import plusIconUrl from '../assets/icons/plus.svg?no-inline'
 import trashIconUrl from '../assets/icons/trash.svg?no-inline'
 import { CATEGORIES_QUERY_KEY, useCategoriesQuery } from '../composables/useCategoriesQuery'
 import { usePreventCloseWhilePending } from '../composables/usePreventCloseWhilePending'
@@ -25,6 +27,11 @@ const {
   isLoadingError: isCategoriesLoadingError,
 } = useCategoriesQuery()
 
+const kindChoices = [
+  { value: 'expense', label: '支出' },
+  { value: 'income', label: '収入' },
+] as const
+
 const selectedKind = ref<Category['kind']>('expense')
 const categoriesOfSelectedKind = computed(() =>
   (categories.value ?? []).filter(category => category.kind === selectedKind.value))
@@ -35,6 +42,11 @@ const categoryName = ref('')
 watch(selectedKind, () => {
   currentAction.value = undefined
 })
+
+const isRenaming = (category: Category) =>
+  currentAction.value?.action === 'rename' && currentAction.value.category.id === category.id
+const isConfirmingDelete = (category: Category) =>
+  currentAction.value?.action === 'delete' && currentAction.value.category.id === category.id
 
 const addButtonId = 'category-add-button'
 const renameButtonId = (category: Category) => `category-${category.id}-rename-button`
@@ -156,41 +168,61 @@ const errorMessage = computed(() => {
 <template>
   <dialog
     ref="dialog"
-    class="modal"
+    class="modal modal-bottom bg-slate-900/40 md:modal-middle"
     aria-labelledby="categories-modal-title"
     @cancel="preventCloseWhilePending"
     @close="emit('close')"
   >
-    <div class="modal-box flex flex-col gap-4">
-      <h2
-        id="categories-modal-title"
-        class="text-lg font-bold"
-      >
-        カテゴリ
-      </h2>
+    <div
+      class="modal-box flex flex-col gap-4 rounded-t-3xl px-5 pt-2 pb-7 shadow-xl shadow-slate-900/20 md:max-w-120 md:rounded-[20px] md:px-7 md:pt-6"
+    >
+      <span
+        aria-hidden="true"
+        class="h-1 w-10 self-center rounded-full bg-slate-300 md:hidden"
+      />
+      <div class="-mt-1 flex items-center justify-between md:mt-0">
+        <h2
+          id="categories-modal-title"
+          class="text-lg font-bold md:text-xl"
+        >
+          カテゴリ
+        </h2>
+        <button
+          type="button"
+          class="-mr-2.5 flex size-11 cursor-pointer items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+          aria-label="閉じる"
+          :disabled="isRequestPending"
+          @click="dialog?.close()"
+        >
+          <svg
+            class="size-5"
+            aria-hidden="true"
+          >
+            <use :href="`${close18IconUrl}#icon`" />
+          </svg>
+        </button>
+      </div>
       <div
         role="radiogroup"
         aria-label="収支"
-        class="tabs-box tabs"
+        class="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1"
       >
-        <input
-          v-model="selectedKind"
-          type="radio"
-          name="category-kind"
-          value="expense"
-          class="tab grow"
-          aria-label="支出"
-          :disabled="isRequestPending"
+        <label
+          v-for="kindChoice in kindChoices"
+          :key="kindChoice.value"
+          class="flex h-11 cursor-pointer items-center justify-center rounded-[9px] text-sm font-medium text-slate-600 has-checked:bg-white has-checked:font-semibold has-checked:text-slate-900 has-focus-visible:outline-2 has-focus-visible:outline-blue-600 has-disabled:cursor-not-allowed"
         >
-        <input
-          v-model="selectedKind"
-          type="radio"
-          name="category-kind"
-          value="income"
-          class="tab grow"
-          aria-label="収入"
-          :disabled="isRequestPending"
-        >
+          <input
+            v-model="selectedKind"
+            type="radio"
+            name="category-kind"
+            :value="kindChoice.value"
+            :autofocus="kindChoice.value === selectedKind"
+            class="sr-only"
+            :disabled="isRequestPending"
+          >
+          {{ kindChoice.label }}
+        </label>
       </div>
       <span
         v-if="isCategoriesPending"
@@ -207,25 +239,30 @@ const errorMessage = computed(() => {
       </p>
       <div
         v-else
-        class="flex flex-col gap-2"
+        class="flex flex-col gap-4"
       >
         <p
           v-if="categoriesOfSelectedKind.length === 0 && currentAction?.action !== 'add'"
-          class="py-2 text-center text-sm text-base-content/60"
+          class="py-2 text-center text-sm text-slate-600"
         >
           カテゴリはありません。
         </p>
         <ul
           v-else
-          class="divide-y divide-base-content/5"
+          class="divide-y divide-slate-200 rounded-2xl border border-slate-200"
         >
           <li
             v-for="category in categoriesOfSelectedKind"
             :key="category.id"
-            class="flex min-h-12 items-center gap-2 py-1"
+            class="flex min-h-14 items-center gap-3 py-1.5 pr-1 first:rounded-t-[15px] last:rounded-b-[15px]"
+            :class="{
+              'bg-slate-50 pl-2.5': isRenaming(category),
+              'pl-3.5': !isRenaming(category),
+              'bg-red-50': isConfirmingDelete(category),
+            }"
           >
             <CategoryNameForm
-              v-if="currentAction?.action === 'rename' && currentAction.category.id === category.id"
+              v-if="isRenaming(category)"
               v-model="categoryName"
               :input-label="`${category.name}の新しい名前`"
               submit-label="保存"
@@ -233,13 +270,13 @@ const errorMessage = computed(() => {
               @submit="renameCategory({ category, newName: categoryName })"
               @cancel="endActionAndFocus(renameButtonId(category))"
             />
-            <template v-else-if="currentAction?.action === 'delete' && currentAction.category.id === category.id">
-              <span class="min-w-0 grow px-2 wrap-break-word">「{{ category.name }}」を削除しますか？</span>
+            <template v-else-if="isConfirmingDelete(category)">
+              <span class="min-w-0 grow text-sm leading-normal wrap-break-word">「{{ category.name }}」を削除しますか？</span>
               <button
                 :id="deleteCancelButtonId"
                 v-focus
                 type="button"
-                class="btn btn-ghost btn-sm"
+                class="btn h-11 shrink-0 rounded-[10px] border-0 bg-transparent px-3 text-sm font-medium text-slate-600 shadow-none hover:bg-red-100"
                 :disabled="isRequestPending"
                 @click="endActionAndFocus(deleteButtonId(category))"
               >
@@ -247,7 +284,7 @@ const errorMessage = computed(() => {
               </button>
               <button
                 type="button"
-                class="btn btn-error btn-sm"
+                class="btn mr-1.5 h-11 shrink-0 rounded-[10px] px-3.5 text-sm font-semibold shadow-none btn-error"
                 :disabled="isRequestPending"
                 @click="deleteCategory(category)"
               >
@@ -259,42 +296,44 @@ const errorMessage = computed(() => {
               </button>
             </template>
             <template v-else>
-              <span class="min-w-0 grow px-2 wrap-break-word">{{ category.name }}</span>
-              <button
-                :id="renameButtonId(category)"
-                type="button"
-                class="btn btn-square btn-ghost btn-sm"
-                :aria-label="`${category.name}の名前を変更`"
-                :disabled="isRequestPending"
-                @click="currentAction = { action: 'rename', category }"
-              >
-                <svg
-                  class="size-5"
-                  aria-hidden="true"
+              <span class="min-w-0 grow text-[15px] wrap-break-word">{{ category.name }}</span>
+              <div class="flex shrink-0">
+                <button
+                  :id="renameButtonId(category)"
+                  type="button"
+                  class="flex size-11 cursor-pointer items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+                  :aria-label="`${category.name}の名前を変更`"
+                  :disabled="isRequestPending"
+                  @click="currentAction = { action: 'rename', category }"
                 >
-                  <use :href="`${pencilIconUrl}#icon`" />
-                </svg>
-              </button>
-              <button
-                :id="deleteButtonId(category)"
-                type="button"
-                class="btn btn-square btn-ghost btn-sm"
-                :aria-label="`${category.name}を削除`"
-                :disabled="isRequestPending"
-                @click="currentAction = { action: 'delete', category }"
-              >
-                <svg
-                  class="size-5"
-                  aria-hidden="true"
+                  <svg
+                    class="size-4.5"
+                    aria-hidden="true"
+                  >
+                    <use :href="`${pencilIconUrl}#icon`" />
+                  </svg>
+                </button>
+                <button
+                  :id="deleteButtonId(category)"
+                  type="button"
+                  class="flex size-11 cursor-pointer items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+                  :aria-label="`${category.name}を削除`"
+                  :disabled="isRequestPending"
+                  @click="currentAction = { action: 'delete', category }"
                 >
-                  <use :href="`${trashIconUrl}#icon`" />
-                </svg>
-              </button>
+                  <svg
+                    class="size-4.5"
+                    aria-hidden="true"
+                  >
+                    <use :href="`${trashIconUrl}#icon`" />
+                  </svg>
+                </button>
+              </div>
             </template>
           </li>
           <li
             v-if="currentAction?.action === 'add'"
-            class="py-1"
+            class="flex min-h-14 items-center bg-slate-50 py-1.5 pr-1 pl-2.5 first:rounded-t-[15px] last:rounded-b-[15px]"
           >
             <CategoryNameForm
               v-model="categoryName"
@@ -310,11 +349,17 @@ const errorMessage = computed(() => {
           v-if="currentAction?.action !== 'add'"
           :id="addButtonId"
           type="button"
-          class="btn self-start btn-ghost btn-sm"
+          class="flex h-12 cursor-pointer items-center justify-center gap-2 rounded-[14px] border border-dashed border-slate-300 text-[15px] font-semibold text-blue-600 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50 md:h-11 md:rounded-xl"
           :disabled="isRequestPending"
           @click="currentAction = { action: 'add' }"
         >
-          ＋ カテゴリを追加
+          <svg
+            class="size-4.5"
+            aria-hidden="true"
+          >
+            <use :href="`${plusIconUrl}#icon`" />
+          </svg>
+          カテゴリを追加
         </button>
       </div>
       <p
@@ -324,16 +369,6 @@ const errorMessage = computed(() => {
       >
         {{ errorMessage }}
       </p>
-      <div class="modal-action">
-        <button
-          type="button"
-          class="btn"
-          :disabled="isRequestPending"
-          @click="dialog?.close()"
-        >
-          閉じる
-        </button>
-      </div>
     </div>
   </dialog>
 </template>

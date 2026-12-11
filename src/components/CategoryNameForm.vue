@@ -2,8 +2,8 @@
 import { onMounted, useTemplateRef, watch } from 'vue'
 
 import { MAX_CATEGORY_NAME_LENGTH } from '../../worker/finances/limits'
-import check15IconUrl from '../assets/icons/check-1.5.svg?no-inline'
-import close15IconUrl from '../assets/icons/close-1.5.svg?no-inline'
+import check22IconUrl from '../assets/icons/check-2.2.svg?no-inline'
+import close18IconUrl from '../assets/icons/close-1.8.svg?no-inline'
 
 const { inputLabel, submitLabel, isPending } = defineProps<{
   inputLabel: string
@@ -40,38 +40,38 @@ watch(name, () => {
       title="空白以外の文字を入力してください"
       :readonly="isPending"
       :aria-label="inputLabel"
-      class="input min-w-0 grow px-[calc(--spacing(2)-var(--border))] text-base input-sm"
+      class="input h-10 min-w-0 grow rounded-[10px] border-2 border-blue-600 px-2.5 text-[15px]"
     >
     <button
       type="button"
-      class="btn btn-square btn-ghost btn-sm"
+      class="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
       aria-label="キャンセル"
       :disabled="isPending"
       @click="emit('cancel')"
     >
       <svg
-        class="size-5"
+        class="size-4.5"
         aria-hidden="true"
       >
-        <use :href="`${close15IconUrl}#icon`" />
+        <use :href="`${close18IconUrl}#icon`" />
       </svg>
     </button>
     <button
       type="submit"
-      class="btn btn-square btn-primary btn-sm"
+      class="btn size-11 shrink-0 rounded-xl p-0 shadow-none btn-primary"
       :aria-label="submitLabel"
       :disabled="isPending"
     >
       <span
         v-if="isPending"
-        class="loading loading-xs loading-spinner"
+        class="loading loading-sm loading-spinner"
       />
       <svg
         v-else
-        class="size-5"
+        class="size-4.5"
         aria-hidden="true"
       >
-        <use :href="`${check15IconUrl}#icon`" />
+        <use :href="`${check22IconUrl}#icon`" />
       </svg>
     </button>
   </form>
