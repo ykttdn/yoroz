@@ -46,13 +46,21 @@ describe('CategoriesModal', () => {
     expect(listedNames(wrapper)).toEqual(['テスト収入カテゴリ'])
   })
 
+  it('marks the chosen kind to take focus when the modal opens', async () => {
+    server.use(http.get(categoriesUrl, () => HttpResponse.json(listedCategories)))
+    const wrapper = await mountCategoriesModal()
+
+    expect(wrapper.findAll('[autofocus]').map(element => element.element))
+      .toEqual([wrapper.get('input[value="expense"]').element])
+  })
+
   it('says the categories could not be loaded, rather than that there are none, when fetching them fails', async () => {
     server.use(http.get(categoriesUrl, () => new HttpResponse(null, { status: 500 })))
     const wrapper = await mountCategoriesModal()
 
     expect(wrapper.get('[role="alert"]').text()).toBe('カテゴリを読み込めませんでした。')
     expect(wrapper.text()).not.toContain('カテゴリはありません。')
-    expect(wrapper.text()).not.toContain('＋ カテゴリを追加')
+    expect(wrapper.text()).not.toContain('カテゴリを追加')
   })
 
   it('keeps listing the categories and the open input when fetching them again fails', async () => {
@@ -65,7 +73,7 @@ describe('CategoriesModal', () => {
     const sentRequests = recordSentRequests()
     const wrapper = await mountCategoriesModal()
 
-    await getButtonByText(wrapper, '＋ カテゴリを追加').trigger('click')
+    await getButtonByText(wrapper, 'カテゴリを追加').trigger('click')
     await wrapper.get('[aria-label="新しいカテゴリの名前"]').setValue('テスト追加カテゴリ')
     await wrapper.get('form').trigger('submit')
     await vi.waitFor(() =>
@@ -81,7 +89,7 @@ describe('CategoriesModal', () => {
       server.use(http.get(categoriesUrl, () => HttpResponse.json(listedCategories)))
       const wrapper = await mountCategoriesModal()
 
-      await getButtonByText(wrapper, '＋ カテゴリを追加').trigger('click')
+      await getButtonByText(wrapper, 'カテゴリを追加').trigger('click')
 
       expect(wrapper.findAll('li').at(-1)?.find('[aria-label="新しいカテゴリの名前"]').exists()).toBe(true)
     })
@@ -90,7 +98,7 @@ describe('CategoriesModal', () => {
       server.use(http.get(categoriesUrl, () => HttpResponse.json(listedCategories)))
       const wrapper = await mountCategoriesModal()
 
-      await getButtonByText(wrapper, '＋ カテゴリを追加').trigger('click')
+      await getButtonByText(wrapper, 'カテゴリを追加').trigger('click')
       await wrapper.get('[aria-label="新しいカテゴリの名前"]').setValue('x'.repeat(MAX_CATEGORY_NAME_LENGTH + 1))
 
       expect(wrapper.get<HTMLInputElement>('[aria-label="新しいカテゴリの名前"]').element.validationMessage)
@@ -108,7 +116,7 @@ describe('CategoriesModal', () => {
       const wrapper = await mountCategoriesModal()
 
       await wrapper.get('input[value="income"]').setValue()
-      await getButtonByText(wrapper, '＋ カテゴリを追加').trigger('click')
+      await getButtonByText(wrapper, 'カテゴリを追加').trigger('click')
       await wrapper.get('[aria-label="新しいカテゴリの名前"]').setValue('テスト追加カテゴリ')
       await wrapper.get('form').trigger('submit')
 
@@ -125,7 +133,7 @@ describe('CategoriesModal', () => {
       )
       const wrapper = await mountCategoriesModal()
 
-      await getButtonByText(wrapper, '＋ カテゴリを追加').trigger('click')
+      await getButtonByText(wrapper, 'カテゴリを追加').trigger('click')
       await wrapper.get('[aria-label="新しいカテゴリの名前"]').setValue('テスト支出カテゴリ1')
       await wrapper.get('form').trigger('submit')
       await flushPromises()
@@ -142,7 +150,7 @@ describe('CategoriesModal', () => {
       )
       const wrapper = await mountCategoriesModal()
 
-      await getButtonByText(wrapper, '＋ カテゴリを追加').trigger('click')
+      await getButtonByText(wrapper, 'カテゴリを追加').trigger('click')
       await wrapper.get('[aria-label="新しいカテゴリの名前"]').setValue('テスト支出カテゴリ1')
       await wrapper.get('form').trigger('submit')
       await flushPromises()
@@ -158,7 +166,7 @@ describe('CategoriesModal', () => {
       )
       const wrapper = await mountCategoriesModal()
 
-      await getButtonByText(wrapper, '＋ カテゴリを追加').trigger('click')
+      await getButtonByText(wrapper, 'カテゴリを追加').trigger('click')
       await wrapper.get('[aria-label="新しいカテゴリの名前"]').setValue('テスト追加カテゴリ')
       await wrapper.get('form').trigger('submit')
       await flushPromises()
@@ -170,12 +178,12 @@ describe('CategoriesModal', () => {
       server.use(http.get(categoriesUrl, () => HttpResponse.json(listedCategories)))
       const wrapper = await mountCategoriesModal()
 
-      await getButtonByText(wrapper, '＋ カテゴリを追加').trigger('click')
+      await getButtonByText(wrapper, 'カテゴリを追加').trigger('click')
       await wrapper.get('[aria-label="キャンセル"]').trigger('click')
       await flushPromises()
 
       expect(wrapper.find('[aria-label="新しいカテゴリの名前"]').exists()).toBe(false)
-      expect(document.activeElement).toBe(getButtonByText(wrapper, '＋ カテゴリを追加').element)
+      expect(document.activeElement).toBe(getButtonByText(wrapper, 'カテゴリを追加').element)
     })
   })
 
@@ -255,7 +263,7 @@ describe('CategoriesModal', () => {
       await wrapper.get('form').trigger('submit')
 
       await vi.waitFor(() =>
-        expect(document.activeElement).toBe(getButtonByText(wrapper, '＋ カテゴリを追加').element))
+        expect(document.activeElement).toBe(getButtonByText(wrapper, 'カテゴリを追加').element))
       expect(wrapper.get('[role="alert"]').text()).toBe('このカテゴリはすでに削除されています。')
       expect(listedNames(wrapper)).toEqual(['テスト支出カテゴリ2'])
     })
@@ -315,7 +323,7 @@ describe('CategoriesModal', () => {
       await getButtonByText(wrapper, '削除').trigger('click')
 
       await vi.waitFor(() =>
-        expect(document.activeElement).toBe(getButtonByText(wrapper, '＋ カテゴリを追加').element))
+        expect(document.activeElement).toBe(getButtonByText(wrapper, 'カテゴリを追加').element))
       expect(listedNames(wrapper)).toEqual(['テスト支出カテゴリ2'])
     })
 
@@ -387,7 +395,7 @@ describe('CategoriesModal', () => {
     server.use(http.get(categoriesUrl, () => HttpResponse.json(listedCategories)))
     const wrapper = await mountCategoriesModal()
 
-    await getButtonByText(wrapper, '＋ カテゴリを追加').trigger('click')
+    await getButtonByText(wrapper, 'カテゴリを追加').trigger('click')
     await wrapper.get('input[value="income"]').setValue()
 
     expect(wrapper.find('[aria-label="新しいカテゴリの名前"]').exists()).toBe(false)
@@ -411,7 +419,7 @@ describe('CategoriesModal', () => {
     server.use(http.get(categoriesUrl, () => HttpResponse.json(listedCategories)))
     const wrapper = await mountCategoriesModal()
 
-    await getButtonByText(wrapper, '閉じる').trigger('click')
+    await wrapper.get('[aria-label="閉じる"]').trigger('click')
 
     expect(wrapper.get<HTMLDialogElement>('dialog').element.open).toBe(false)
     expect(wrapper.emitted('close')).toHaveLength(1)
