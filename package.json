@@ -21,17 +21,17 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@fontsource-variable/inter": "5.3.0",
-    "@fontsource-variable/noto-sans-jp": "5.3.1",
-    "@fontsource-variable/space-grotesk": "5.3.0",
+    "@fontsource-variable/inter": "5.3.1",
+    "@fontsource-variable/noto-sans-jp": "5.3.2",
+    "@fontsource-variable/space-grotesk": "5.3.1",
     "@hono/oauth-providers": "0.9.1",
     "@hono/zod-validator": "0.9.1",
-    "@tanstack/vue-query": "5.107.1",
+    "@tanstack/vue-query": "5.108.6",
     "@vueuse/core": "15.1.0",
     "drizzle-orm": "0.45.4",
     "hono": "4.13.23",
-    "vue": "3.5.45",
-    "vue-router": "5.5.1",
+    "vue": "3.5.47",
+    "vue-router": "5.6.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
@@ -41,7 +41,7 @@
     "@stylistic/eslint-plugin": "6.1.0",
     "@tailwindcss/vite": "4.3.5",
     "@types/node": "26.6.11",
-    "@vitejs/plugin-vue": "6.0.11",
+    "@vitejs/plugin-vue": "6.1.1",
     "@vue/test-utils": "2.6.0",
     "@vue/tsconfig": "0.9.1",
     "daisyui": "5.8.3",
