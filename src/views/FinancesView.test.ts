@@ -127,7 +127,7 @@ describe('FinancesView', () => {
   })
 
   it('shows the category of each transaction in a category, and 未分類 for the others', async () => {
-    const testCategory: Category = { id: 1, name: 'テストカテゴリ1', kind: 'expense' }
+    const testCategory: Category = { id: 1, name: 'テストカテゴリ1', kind: 'expense', emoji: '🧪' }
     stubTransactions({
       month: '2026-09',
       transactions: [{ ...expenseOnSeptember2, categoryId: testCategory.id }, expenseOnSeptember1],

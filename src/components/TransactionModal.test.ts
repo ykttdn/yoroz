@@ -10,8 +10,8 @@ import { readJsonBodies, recordSentRequests, server } from '../test/setup'
 import type { Category, Transaction } from '../types'
 import TransactionModal from './TransactionModal.vue'
 
-const expenseCategory: Category = { id: 1, name: 'テスト支出カテゴリ', kind: 'expense' }
-const incomeCategory: Category = { id: 2, name: 'テスト収入カテゴリ', kind: 'income' }
+const expenseCategory: Category = { id: 1, name: 'テスト支出カテゴリ', kind: 'expense', emoji: '🧪' }
+const incomeCategory: Category = { id: 2, name: 'テスト収入カテゴリ', kind: 'income', emoji: null }
 const listedCategories = [expenseCategory, incomeCategory]
 
 // 1 a.m. on October 1 in Japan time, while it is still September in UTC

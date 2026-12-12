@@ -20,6 +20,7 @@ export const categories = sqliteTable('categories', {
   userId: integer('user_id').notNull().references(() => users.id),
   name: text().notNull(),
   kind: text({ enum: ['expense', 'income'] }).notNull(),
+  emoji: text(),
 }, table => [
   unique('categories_user_id_id_kind_unique').on(table.userId, table.id, table.kind),
   unique('categories_user_id_kind_name_unique').on(table.userId, table.kind, table.name),

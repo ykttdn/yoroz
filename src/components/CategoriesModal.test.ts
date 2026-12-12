@@ -10,9 +10,9 @@ import { readJsonBodies, recordSentRequests, server } from '../test/setup'
 import type { Category } from '../types'
 import CategoriesModal from './CategoriesModal.vue'
 
-const expenseCategory1: Category = { id: 1, name: 'テスト支出カテゴリ1', kind: 'expense' }
-const incomeCategory: Category = { id: 2, name: 'テスト収入カテゴリ', kind: 'income' }
-const expenseCategory2: Category = { id: 3, name: 'テスト支出カテゴリ2', kind: 'expense' }
+const expenseCategory1: Category = { id: 1, name: 'テスト支出カテゴリ1', kind: 'expense', emoji: '🧪' }
+const incomeCategory: Category = { id: 2, name: 'テスト収入カテゴリ', kind: 'income', emoji: null }
+const expenseCategory2: Category = { id: 3, name: 'テスト支出カテゴリ2', kind: 'expense', emoji: null }
 const listedCategories = [expenseCategory1, incomeCategory, expenseCategory2]
 
 const categoriesUrl = '/api/finances/categories'
@@ -106,7 +106,7 @@ describe('CategoriesModal', () => {
     })
 
     it('posts the name with the kind of the chosen tab, then empties the input and keeps it open', async () => {
-      const addedCategory: Category = { id: 4, name: 'テスト追加カテゴリ', kind: 'income' }
+      const addedCategory: Category = { id: 4, name: 'テスト追加カテゴリ', kind: 'income', emoji: null }
       server.use(
         http.get(categoriesUrl, () => HttpResponse.json(listedCategories), { once: true }),
         http.get(categoriesUrl, () => HttpResponse.json([...listedCategories, addedCategory])),
