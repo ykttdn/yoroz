@@ -126,7 +126,7 @@ describe('FinancesView', () => {
     ])
   })
 
-  it('shows the category of each transaction in a category, and 未分類 for the others', async () => {
+  it('shows the category of each transaction with its emoji, and 未分類 without an emoji for the others', async () => {
     const testCategory: Category = { id: 1, name: 'テストカテゴリ1', kind: 'expense', emoji: '🧪' }
     stubTransactions({
       month: '2026-09',
@@ -136,8 +136,10 @@ describe('FinancesView', () => {
 
     const { wrapper } = await mountFinancesViewAt('/finances?month=2026-09')
 
-    expect(wrapper.findAll('section > ul > li').map(row => row.findAll('div > span').at(-1)?.text()))
-      .toEqual(['テストカテゴリ1', '未分類'])
+    expect(wrapper.findAll('section > ul > li').map(row => [
+      row.text().startsWith('🧪'),
+      row.findAll('div > span').at(-1)?.text(),
+    ])).toEqual([[true, 'テストカテゴリ1'], [false, '未分類']])
   })
 
   it('lists the transactions without category names, and an error, when the categories cannot be fetched', async () => {
