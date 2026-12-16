@@ -10,8 +10,8 @@ import { readJsonBodies, recordSentRequests, server } from '../test/setup'
 import type { Category, Transaction } from '../types'
 import TransactionModal from './TransactionModal.vue'
 
-const expenseCategory: Category = { id: 1, name: 'テスト支出カテゴリ', kind: 'expense' }
-const incomeCategory: Category = { id: 2, name: 'テスト収入カテゴリ', kind: 'income' }
+const expenseCategory: Category = { id: 1, name: 'テスト支出カテゴリ', kind: 'expense', emoji: null }
+const incomeCategory: Category = { id: 2, name: 'テスト収入カテゴリ', kind: 'income', emoji: null }
 const listedCategories = [expenseCategory, incomeCategory]
 
 // 1 a.m. on October 1 in Japan time, while it is still September in UTC
@@ -196,6 +196,16 @@ describe('TransactionModal', () => {
       await wrapper.get('input[value="income"]').setValue()
 
       expect(listedCategoryNames(wrapper)).toEqual(['未分類', 'テスト収入カテゴリ'])
+    })
+
+    it('shows the emoji of a category that has one before its name in its chip', async () => {
+      const categoryWithEmoji: Category = { id: 3, name: 'テスト絵文字カテゴリ', kind: 'expense', emoji: '🧪' }
+      server.use(http.get(categoriesUrl, () => HttpResponse.json([categoryWithEmoji])))
+      const wrapper = mountTransactionModal()
+      await flushPromises()
+
+      expect(wrapper.findAll('#transaction-category label').map(label => label.text()))
+        .toEqual(['未分類', '🧪テスト絵文字カテゴリ'])
     })
 
     it('saves the category chosen', async () => {

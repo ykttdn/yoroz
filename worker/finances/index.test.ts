@@ -34,10 +34,15 @@ const insertTransaction = async (
 
 const categoriesApi = ({ session }: { session: string }) => client({ session }).api.finances.categories
 
-const insertCategory = async (userId: number, name: string, kind: 'expense' | 'income' = 'expense') => {
+const insertCategory = async (
+  userId: number,
+  name: string,
+  kind: 'expense' | 'income' = 'expense',
+  emoji: string | null = null,
+) => {
   const [category] = await db
     .insert(categories)
-    .values({ userId, name, kind })
+    .values({ userId, name, kind, emoji })
     .returning({ id: categories.id })
   return category.id
 }
@@ -528,14 +533,14 @@ describe('/api/finances', () => {
   })
 
   describe('GET /api/finances/categories', () => {
-    it('returns the ID, name, and kind of a category', async () => {
+    it('returns the ID, name, kind, and emoji of a category', async () => {
       const alice = await signedInUser('alice@example.com')
-      const categoryId = await insertCategory(alice.id, 'Test category A', 'income')
+      const categoryId = await insertCategory(alice.id, 'Test category A', 'income', '🧪')
 
       const res = await categoriesApi(alice).$get()
 
       expect(res.status).toBe(200)
-      expect(await res.json()).toEqual([{ id: categoryId, name: 'Test category A', kind: 'income' }])
+      expect(await res.json()).toEqual([{ id: categoryId, name: 'Test category A', kind: 'income', emoji: '🧪' }])
     })
 
     it('leaves out the categories of other users', async () => {
@@ -550,7 +555,7 @@ describe('/api/finances', () => {
   })
 
   describe('POST /api/finances/categories', () => {
-    const body = { name: 'Test category A', kind: 'expense' as const }
+    const body = { name: 'Test category A', kind: 'expense' as const, emoji: '🧪' }
 
     it('creates a category for the signed-in user', async () => {
       const alice = await signedInUser('alice@example.com')
@@ -593,12 +598,40 @@ describe('/api/finances', () => {
       expect(await res.json()).toEqual({ id: expect.any(Number), ...body, name: 'ガ'.repeat(30) })
     })
 
+    it('leaves the category without an emoji when emoji is left out', async () => {
+      const alice = await signedInUser('alice@example.com')
+
+      const res = await categoriesApi(alice).$post({ json: { name: body.name, kind: body.kind } })
+
+      expect(res.status).toBe(201)
+      expect(await res.json()).toEqual({ id: expect.any(Number), ...body, emoji: null })
+    })
+
+    it.each([
+      ['an emoji with a skin tone', '👍🏽'],
+      ['an emoji joined with ZWJ', '👨‍👩‍👧'],
+      ['the emoji of a flag', '🇯🇵'],
+      ['the emoji of a keycap', '1️⃣'],
+      ['a letter', 'a'],
+    ])('accepts %s as the emoji', async (_, emoji) => {
+      const alice = await signedInUser('alice@example.com')
+
+      const res = await categoriesApi(alice).$post({ json: { ...body, emoji } })
+
+      expect(res.status).toBe(201)
+      expect(await res.json()).toEqual({ id: expect.any(Number), ...body, emoji })
+    })
+
     it.each([
       ['null as the body', null, 'The body must be a JSON object'],
       ['a name of only spaces', { ...body, name: ' 　 ' }, 'name must not be empty'],
       ['a name over the limit', { ...body, name: 'a'.repeat(31) }, 'name must be at most 30 characters'],
       ['a name that is not a string', { ...body, name: 1 }, 'name must be a string'],
       ['an unknown kind', { ...body, kind: 'transfer' }, 'kind must be expense or income'],
+      ['two emoji', { ...body, emoji: '🧪🧪' }, 'emoji must be a single character or null'],
+      ['an emoji followed by a letter', { ...body, emoji: '🧪a' }, 'emoji must be a single character or null'],
+      ['an empty emoji', { ...body, emoji: '' }, 'emoji must be a single character or null'],
+      ['an emoji that is not a string', { ...body, emoji: 1 }, 'emoji must be a single character or null'],
     ])('rejects %s', async (_, json, error) => {
       const alice = await signedInUser('alice@example.com')
 
@@ -613,7 +646,7 @@ describe('/api/finances', () => {
 
     it('rejects a name the user already has under the same kind', async () => {
       const alice = await signedInUser('alice@example.com')
-      const existingId = await insertCategory(alice.id, body.name, body.kind)
+      const existingId = await insertCategory(alice.id, body.name, body.kind, body.emoji)
 
       const res = await categoriesApi(alice).$post({ json: body })
 
@@ -644,18 +677,31 @@ describe('/api/finances', () => {
   })
 
   describe('PUT /api/finances/categories/:id', () => {
-    const body = { name: 'Test category renamed' }
+    const body = { name: 'Test category renamed', emoji: '🧪' }
 
-    it('renames the category', async () => {
+    it('renames the category and sets its emoji', async () => {
       const alice = await signedInUser('alice@example.com')
       const categoryId = await insertCategory(alice.id, 'Test category A', 'income')
 
       const res = await categoriesApi(alice)[':id'].$put({ param: { id: String(categoryId) }, json: body })
 
       expect(res.status).toBe(200)
-      expect(await res.json()).toEqual({ id: categoryId, name: body.name, kind: 'income' })
+      expect(await res.json()).toEqual({ id: categoryId, ...body, kind: 'income' })
       const list = await categoriesApi(alice).$get()
-      expect(await list.json()).toEqual([{ id: categoryId, name: body.name, kind: 'income' }])
+      expect(await list.json()).toEqual([{ id: categoryId, ...body, kind: 'income' }])
+    })
+
+    it('takes the emoji off the category when emoji is left out', async () => {
+      const alice = await signedInUser('alice@example.com')
+      const categoryId = await insertCategory(alice.id, 'Test category A', 'expense', '🧪')
+
+      const res = await categoriesApi(alice)[':id'].$put({
+        param: { id: String(categoryId) },
+        json: { name: body.name },
+      })
+
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({ id: categoryId, name: body.name, kind: 'expense', emoji: null })
     })
 
     it('saves decomposed katakana as composed', async () => {
@@ -682,7 +728,7 @@ describe('/api/finances', () => {
       })
 
       expect(res.status).toBe(200)
-      expect(await res.json()).toEqual({ id: categoryId, name: body.name, kind: 'income' })
+      expect(await res.json()).toEqual({ id: categoryId, ...body, kind: 'income' })
     })
 
     it('accepts the name the category already has', async () => {
@@ -760,6 +806,7 @@ describe('/api/finances', () => {
     it.each([
       ['null as the body', null, 'The body must be a JSON object'],
       ['a name of only spaces', { name: ' ' }, 'name must not be empty'],
+      ['two emoji', { ...body, emoji: '🧪🧪' }, 'emoji must be a single character or null'],
     ])('rejects %s and keeps the name', async (_, json, error) => {
       const alice = await signedInUser('alice@example.com')
       const categoryId = await insertCategory(alice.id, 'Test category A')

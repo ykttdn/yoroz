@@ -5,5 +5,9 @@ import { defineConfig } from 'vite'
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [vue(), tailwindcss(), cloudflare()],
+  plugins: [
+    vue({ template: { compilerOptions: { isCustomElement: tag => tag === 'emoji-picker' } } }),
+    tailwindcss(),
+    cloudflare(),
+  ],
 })

@@ -55,14 +55,15 @@ const isChosenCategoryListed = computed(() =>
 
 const categoryChoices = computed(() => {
   const choices = [
-    { id: null, label: '未分類', isDisabled: false },
-    ...categoriesOfKind.value.map(category => ({ id: category.id, label: category.name, isDisabled: false })),
+    { id: null, label: '未分類', emoji: null, isDisabled: false },
+    ...categoriesOfKind.value.map(category =>
+      ({ id: category.id, label: category.name, emoji: category.emoji, isDisabled: false })),
   ]
   if (!isChosenCategoryListed.value) {
     const label = isCategoriesPending.value
       ? '読み込み中…'
       : isCategoriesLoadingError.value ? '選択中のカテゴリ' : '不明なカテゴリ'
-    choices.push({ id: categoryId.value, label, isDisabled: true })
+    choices.push({ id: categoryId.value, label, emoji: null, isDisabled: true })
   }
   return choices
 })
@@ -269,6 +270,11 @@ const preventCloseWhilePending = usePreventCloseWhilePending(isPending)
             >
               <use :href="`${check2IconUrl}#icon`" />
             </svg>
+            <span
+              v-if="choice.emoji"
+              aria-hidden="true"
+              class="text-[15px] leading-none"
+            >{{ choice.emoji }}</span>
             <span class="min-w-0">{{ choice.label }}</span>
           </label>
         </div>

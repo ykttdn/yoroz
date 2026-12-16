@@ -78,11 +78,25 @@ const categoryNameSchema = z.string({ error: 'name must be a string' })
   .min(1, { error: 'name must not be empty' })
   .max(MAX_CATEGORY_NAME_LENGTH, { error: `name must be at most ${MAX_CATEGORY_NAME_LENGTH} characters` })
 
+const graphemeSegmenter = new Intl.Segmenter()
+
+// Counted in graphemes rather than in string length, since an emoji with a skin tone or joined from several emoji with
+// ZWJ is one grapheme made of several code points
+const isSingleGrapheme = (value: string) => [...graphemeSegmenter.segment(value)].length === 1
+
+const EMOJI_ERROR = 'emoji must be a single character or null'
+
+const categoryEmojiSchema = z.string({ error: EMOJI_ERROR })
+  .refine(isSingleGrapheme, { error: EMOJI_ERROR })
+  .nullable()
+  .default(null)
+
 export const createCategoryBodyValidator = zValidator(
   'json',
   z.object({
     name: categoryNameSchema,
     kind: z.enum(categories.kind.enumValues, { error: KIND_ERROR }),
+    emoji: categoryEmojiSchema,
   }, { error: 'The body must be a JSON object' }),
   (result, c) => {
     if (!result.success) {
@@ -91,9 +105,9 @@ export const createCategoryBodyValidator = zValidator(
   },
 )
 
-export const renameCategoryBodyValidator = zValidator(
+export const updateCategoryBodyValidator = zValidator(
   'json',
-  z.object({ name: categoryNameSchema }, { error: 'The body must be a JSON object' }),
+  z.object({ name: categoryNameSchema, emoji: categoryEmojiSchema }, { error: 'The body must be a JSON object' }),
   (result, c) => {
     if (!result.success) {
       return c.json({ error: result.error.issues[0].message }, 400)

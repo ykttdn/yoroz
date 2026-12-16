@@ -11,7 +11,7 @@ import {
   isForeignKeyViolation,
   listCategories,
   listTransactions,
-  renameCategory,
+  updateCategory,
   updateTransaction,
 } from './repository'
 import {
@@ -19,8 +19,8 @@ import {
   idParamValidator,
   jsonValidator,
   monthQueryValidator,
-  renameCategoryBodyValidator,
   transactionBodyValidator,
+  updateCategoryBodyValidator,
 } from './validators'
 
 const DUPLICATE_CATEGORY_NAME_ERROR = 'A category with this name already exists'
@@ -84,9 +84,9 @@ const finances = new Hono<AppEnv>()
       throw error
     }
   })
-  .put('/categories/:id', idParamValidator, jsonValidator, renameCategoryBodyValidator, async (c) => {
+  .put('/categories/:id', idParamValidator, jsonValidator, updateCategoryBodyValidator, async (c) => {
     try {
-      const category = await renameCategory(db, c.get('user').id, c.req.valid('param').id, c.req.valid('json').name)
+      const category = await updateCategory(db, c.get('user').id, c.req.valid('param').id, c.req.valid('json'))
       if (!category) {
         return c.json({ error: 'Not found' }, 404)
       }

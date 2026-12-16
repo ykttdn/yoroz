@@ -11,7 +11,7 @@ import trashIconUrl from '../assets/icons/trash.svg?no-inline'
 import { CATEGORIES_QUERY_KEY, useCategoriesQuery } from '../composables/useCategoriesQuery'
 import { usePreventCloseWhilePending } from '../composables/usePreventCloseWhilePending'
 import type { Category } from '../types'
-import CategoryNameForm from './CategoryNameForm.vue'
+import CategoryForm from './CategoryForm.vue'
 
 const emit = defineEmits<{ close: [] }>()
 
@@ -36,20 +36,21 @@ const selectedKind = ref<Category['kind']>('expense')
 const categoriesOfSelectedKind = computed(() =>
   (categories.value ?? []).filter(category => category.kind === selectedKind.value))
 
-const currentAction = ref<{ action: 'add' } | { action: 'rename' | 'delete', category: Category }>()
+const currentAction = ref<{ action: 'add' } | { action: 'edit' | 'delete', category: Category }>()
 const categoryName = ref('')
+const categoryEmoji = ref<string | null>(null)
 
 watch(selectedKind, () => {
   currentAction.value = undefined
 })
 
-const isRenaming = (category: Category) =>
-  currentAction.value?.action === 'rename' && currentAction.value.category.id === category.id
+const isEditing = (category: Category) =>
+  currentAction.value?.action === 'edit' && currentAction.value.category.id === category.id
 const isConfirmingDelete = (category: Category) =>
   currentAction.value?.action === 'delete' && currentAction.value.category.id === category.id
 
 const addButtonId = 'category-add-button'
-const renameButtonId = (category: Category) => `category-${category.id}-rename-button`
+const editButtonId = (category: Category) => `category-${category.id}-edit-button`
 const deleteButtonId = (category: Category) => `category-${category.id}-delete-button`
 const deleteCancelButtonId = 'category-delete-cancel-button'
 
@@ -59,7 +60,7 @@ const vFocus = { mounted: (element: HTMLElement) => element.focus() }
 const queryClient = useQueryClient()
 
 const { mutate: addCategory, isPending: isAddPending, error: addError, reset: resetAdd } = useMutation({
-  mutationFn: async (json: { name: string, kind: Category['kind'] }) => {
+  mutationFn: async (json: Omit<Category, 'id'>) => {
     const res = await api.finances.categories.$post({ json })
     if (!res.ok) {
       throw new ResponseError(`/api/finances/categories failed: ${res.status}`, res.status)
@@ -68,22 +69,20 @@ const { mutate: addCategory, isPending: isAddPending, error: addError, reset: re
   onSuccess: async () => {
     await queryClient.invalidateQueries({ queryKey: CATEGORIES_QUERY_KEY })
     categoryName.value = ''
+    categoryEmoji.value = null
   },
 })
 
-const { mutate: renameCategory, isPending: isRenamePending, error: renameError, reset: resetRename } = useMutation({
-  mutationFn: async ({ category, newName }: { category: Category, newName: string }) => {
-    const res = await api.finances.categories[':id'].$put({
-      param: { id: String(category.id) },
-      json: { name: newName },
-    })
+const { mutate: updateCategory, isPending: isUpdatePending, error: updateError, reset: resetUpdate } = useMutation({
+  mutationFn: async ({ category, json }: { category: Category, json: Pick<Category, 'name' | 'emoji'> }) => {
+    const res = await api.finances.categories[':id'].$put({ param: { id: String(category.id) }, json })
     if (!res.ok) {
       throw new ResponseError(`/api/finances/categories failed: ${res.status}`, res.status)
     }
   },
   onSuccess: async (_, { category }) => {
     await queryClient.invalidateQueries({ queryKey: CATEGORIES_QUERY_KEY })
-    endActionAndFocus(renameButtonId(category))
+    endActionAndFocus(editButtonId(category))
   },
   onError: async (mutationError) => {
     if (isNotFound(mutationError)) {
@@ -113,7 +112,7 @@ const { mutate: deleteCategory, isPending: isDeletePending, error: deleteError, 
   },
 })
 
-const isRequestPending = computed(() => isAddPending.value || isRenamePending.value || isDeletePending.value)
+const isRequestPending = computed(() => isAddPending.value || isUpdatePending.value || isDeletePending.value)
 
 const preventCloseWhilePending = usePreventCloseWhilePending(isRequestPending)
 
@@ -131,24 +130,26 @@ const endActionAndFocus = (focusTargetId: string) => {
   focusOnceSettled(focusTargetId)
 }
 
-// Prepares the input and the error for the action just started, so that the input of a renamed category starts with
-// its current name, and an error doesn't stay shown after its action ends or another action starts
+// Prepares the inputs and the error for the action just started, so that the inputs of an edited category start with
+// its current name and emoji, and an error doesn't stay shown after its action ends or another action starts
 watch(currentAction, () => {
-  categoryName.value = currentAction.value?.action === 'rename' ? currentAction.value.category.name : ''
+  const editedCategory = currentAction.value?.action === 'edit' ? currentAction.value.category : undefined
+  categoryName.value = editedCategory?.name ?? ''
+  categoryEmoji.value = editedCategory?.emoji ?? null
   resetAdd()
-  resetRename()
+  resetUpdate()
   resetDelete()
 })
 
-// Resets the add and rename mutations when categoryName changes, so that an error about the name last submitted
+// Resets the add and update mutations when categoryName changes, so that an error about the name last submitted
 // isn't shown below a different name typed since
 watch(categoryName, () => {
   resetAdd()
-  resetRename()
+  resetUpdate()
 })
 
 const errorMessage = computed(() => {
-  const error = addError.value ?? renameError.value ?? deleteError.value
+  const error = addError.value ?? updateError.value ?? deleteError.value
   if (!error) {
     return undefined
   }
@@ -161,7 +162,7 @@ const errorMessage = computed(() => {
   if (addError.value) {
     return '追加できませんでした。'
   }
-  return renameError.value ? '名前を変更できませんでした。' : '削除できませんでした。'
+  return updateError.value ? '変更を保存できませんでした。' : '削除できませんでした。'
 })
 </script>
 
@@ -256,19 +257,21 @@ const errorMessage = computed(() => {
             :key="category.id"
             class="flex min-h-14 items-center gap-3 py-1.5 pr-1 first:rounded-t-[15px] last:rounded-b-[15px]"
             :class="{
-              'bg-slate-50 pl-2.5': isRenaming(category),
-              'pl-3.5': !isRenaming(category),
+              'bg-slate-50 pl-2.5': isEditing(category),
+              'pl-3.5': !isEditing(category),
               'bg-red-50': isConfirmingDelete(category),
             }"
           >
-            <CategoryNameForm
-              v-if="isRenaming(category)"
-              v-model="categoryName"
+            <CategoryForm
+              v-if="isEditing(category)"
+              v-model:name="categoryName"
+              v-model:emoji="categoryEmoji"
+              :emoji-button-label="`${category.name}の絵文字を選ぶ`"
               :input-label="`${category.name}の新しい名前`"
               submit-label="保存"
               :is-pending="isRequestPending"
-              @submit="renameCategory({ category, newName: categoryName })"
-              @cancel="endActionAndFocus(renameButtonId(category))"
+              @submit="updateCategory({ category, json: { name: categoryName, emoji: categoryEmoji } })"
+              @cancel="endActionAndFocus(editButtonId(category))"
             />
             <template v-else-if="isConfirmingDelete(category)">
               <span class="min-w-0 grow text-sm leading-normal wrap-break-word">「{{ category.name }}」を削除しますか？</span>
@@ -296,15 +299,22 @@ const errorMessage = computed(() => {
               </button>
             </template>
             <template v-else>
-              <span class="min-w-0 grow text-[15px] wrap-break-word">{{ category.name }}</span>
+              <div class="flex min-w-0 grow items-center gap-1">
+                <span
+                  v-if="category.emoji"
+                  aria-hidden="true"
+                  class="shrink-0 text-lg leading-none"
+                >{{ category.emoji }}</span>
+                <span class="min-w-0 grow text-[15px] wrap-break-word">{{ category.name }}</span>
+              </div>
               <div class="flex shrink-0">
                 <button
-                  :id="renameButtonId(category)"
+                  :id="editButtonId(category)"
                   type="button"
                   class="flex size-11 cursor-pointer items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
                   :aria-label="`${category.name}の名前を変更`"
                   :disabled="isRequestPending"
-                  @click="currentAction = { action: 'rename', category }"
+                  @click="currentAction = { action: 'edit', category }"
                 >
                   <svg
                     class="size-4.5"
@@ -335,12 +345,14 @@ const errorMessage = computed(() => {
             v-if="currentAction?.action === 'add'"
             class="flex min-h-14 items-center bg-slate-50 py-1.5 pr-1 pl-2.5 first:rounded-t-[15px] last:rounded-b-[15px]"
           >
-            <CategoryNameForm
-              v-model="categoryName"
+            <CategoryForm
+              v-model:name="categoryName"
+              v-model:emoji="categoryEmoji"
+              emoji-button-label="新しいカテゴリの絵文字を選ぶ"
               input-label="新しいカテゴリの名前"
               submit-label="追加"
               :is-pending="isRequestPending"
-              @submit="addCategory({ name: categoryName, kind: selectedKind })"
+              @submit="addCategory({ name: categoryName, kind: selectedKind, emoji: categoryEmoji })"
               @cancel="endActionAndFocus(addButtonId)"
             />
           </li>

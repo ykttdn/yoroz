@@ -61,6 +61,7 @@ const categoryColumns = {
   id: categories.id,
   name: categories.name,
   kind: categories.kind,
+  emoji: categories.emoji,
 }
 
 export const listCategories = (db: DrizzleD1Database, userId: number) =>
@@ -72,7 +73,7 @@ export const listCategories = (db: DrizzleD1Database, userId: number) =>
 export const createCategory = async (
   db: DrizzleD1Database,
   userId: number,
-  values: Pick<typeof categories.$inferInsert, 'name' | 'kind'>,
+  values: Pick<typeof categories.$inferInsert, 'name' | 'kind' | 'emoji'>,
 ) => {
   const [category] = await db
     .insert(categories)
@@ -81,13 +82,18 @@ export const createCategory = async (
   return category
 }
 
-export const renameCategory = async (db: DrizzleD1Database, userId: number, id: number, name: string) => {
-  const renamed = await db
+export const updateCategory = async (
+  db: DrizzleD1Database,
+  userId: number,
+  id: number,
+  values: Pick<typeof categories.$inferInsert, 'name' | 'emoji'>,
+) => {
+  const updated = await db
     .update(categories)
-    .set({ name })
+    .set(values)
     .where(and(eq(categories.id, id), eq(categories.userId, userId)))
     .returning(categoryColumns)
-  return renamed.at(0)
+  return updated.at(0)
 }
 
 export const deleteCategory = async (db: DrizzleD1Database, userId: number, id: number) => {

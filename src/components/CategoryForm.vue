@@ -4,14 +4,17 @@ import { onMounted, useTemplateRef, watch } from 'vue'
 import { MAX_CATEGORY_NAME_LENGTH } from '../../worker/finances/limits'
 import check22IconUrl from '../assets/icons/check-2.2.svg?no-inline'
 import close18IconUrl from '../assets/icons/close-1.8.svg?no-inline'
+import EmojiPickerButton from './EmojiPickerButton.vue'
 
-const { inputLabel, submitLabel, isPending } = defineProps<{
+const { emojiButtonLabel, inputLabel, submitLabel, isPending } = defineProps<{
+  emojiButtonLabel: string
   inputLabel: string
   submitLabel: string
   isPending: boolean
 }>()
 
-const name = defineModel<string>({ required: true })
+const name = defineModel<string>('name', { required: true })
+const emoji = defineModel<string | null>('emoji', { required: true })
 
 const emit = defineEmits<{ submit: [], cancel: [] }>()
 
@@ -31,6 +34,11 @@ watch(name, () => {
     class="flex grow items-center gap-2"
     @submit.prevent="emit('submit')"
   >
+    <EmojiPickerButton
+      v-model="emoji"
+      :label="emojiButtonLabel"
+      :is-pending="isPending"
+    />
     <input
       ref="input"
       v-model="name"
