@@ -10,7 +10,16 @@ import { readJsonBodies, recordSentRequests, server } from '../test/setup'
 import type { Category } from '../types'
 import CategoriesModal from './CategoriesModal.vue'
 
-const expenseCategory1: Category = { id: 1, name: 'テスト支出カテゴリ1', kind: 'expense', emoji: '🧪' }
+// The picker needs IndexedDB, which happy-dom lacks, so emoji-picker-element is mocked to leave <emoji-picker>
+// undefined, and the tests fire its emoji-click themselves
+vi.mock('emoji-picker-element', () => ({}))
+vi.mock('emoji-picker-element/i18n/ja', () => ({ default: {} }))
+
+// happy-dom has no popover API, so hidePopover, which EmojiPickerButton calls once an emoji is chosen, is stubbed
+// to keep it from throwing
+HTMLElement.prototype.hidePopover ??= () => {}
+
+const expenseCategory1: Category = { id: 1, name: 'テスト支出カテゴリ1', kind: 'expense', emoji: null }
 const incomeCategory: Category = { id: 2, name: 'テスト収入カテゴリ', kind: 'income', emoji: null }
 const expenseCategory2: Category = { id: 3, name: 'テスト支出カテゴリ2', kind: 'expense', emoji: null }
 const listedCategories = [expenseCategory1, incomeCategory, expenseCategory2]
@@ -30,7 +39,15 @@ const mountCategoriesModal = async (queryClient = createQueryClient()) => {
 }
 
 const listedNames = (wrapper: Awaited<ReturnType<typeof mountCategoriesModal>>) =>
-  wrapper.findAll('li > span').map(name => name.text())
+  wrapper.findAll('li > div > span').map(name => name.text())
+
+// happy-dom doesn't open a popover when its button is pressed, so the toggle event that opening fires is sent instead
+const openEmojiPicker = async (wrapper: Awaited<ReturnType<typeof mountCategoriesModal>>, buttonLabel: string) => {
+  const popoverId = wrapper.get(`[aria-label="${buttonLabel}"]`).attributes('popovertarget')
+  await wrapper.get(`[id="${popoverId}"]`).trigger('toggle', { newState: 'open' })
+  await flushPromises()
+  return wrapper.get(`[id="${popoverId}"]`)
+}
 
 enableAutoUnmount(afterEach)
 
@@ -44,6 +61,14 @@ describe('CategoriesModal', () => {
     await wrapper.get('input[value="income"]').setValue()
 
     expect(listedNames(wrapper)).toEqual(['テスト収入カテゴリ'])
+  })
+
+  it('shows the emoji of a category that has one before its name, and only the name for the others', async () => {
+    const categoryWithEmoji: Category = { id: 4, name: 'テスト絵文字カテゴリ', kind: 'expense', emoji: '🧪' }
+    server.use(http.get(categoriesUrl, () => HttpResponse.json([categoryWithEmoji, expenseCategory2])))
+    const wrapper = await mountCategoriesModal()
+
+    expect(wrapper.findAll('li').map(row => row.text())).toEqual(['🧪テスト絵文字カテゴリ', 'テスト支出カテゴリ2'])
   })
 
   it('marks the chosen kind to take focus when the modal opens', async () => {
@@ -122,8 +147,31 @@ describe('CategoriesModal', () => {
 
       await vi.waitFor(() =>
         expect(wrapper.get<HTMLInputElement>('[aria-label="新しいカテゴリの名前"]').element.value).toBe(''))
-      expect(await readJsonBodies(sentRequests, 'POST')).toEqual([{ name: 'テスト追加カテゴリ', kind: 'income' }])
+      expect(await readJsonBodies(sentRequests, 'POST'))
+        .toEqual([{ name: 'テスト追加カテゴリ', kind: 'income', emoji: null }])
       expect(listedNames(wrapper)).toEqual(['テスト収入カテゴリ', 'テスト追加カテゴリ'])
+    })
+
+    it('posts the emoji chosen in the picker, then empties the emoji button', async () => {
+      server.use(
+        http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
+        http.post(categoriesUrl, () =>
+          HttpResponse.json({ id: 4, name: 'テスト追加カテゴリ', kind: 'expense', emoji: '🧫' }, { status: 201 })),
+      )
+      const sentRequests = recordSentRequests()
+      const wrapper = await mountCategoriesModal()
+
+      await getButtonByText(wrapper, 'カテゴリを追加').trigger('click')
+      await wrapper.get('[aria-label="新しいカテゴリの名前"]').setValue('テスト追加カテゴリ')
+      const popover = await openEmojiPicker(wrapper, '新しいカテゴリの絵文字を選ぶ')
+      await popover.get('emoji-picker').trigger('emoji-click', { detail: { unicode: '🧫' } })
+      await wrapper.get('form').trigger('submit')
+
+      await vi.waitFor(() =>
+        expect(wrapper.get<HTMLInputElement>('[aria-label="新しいカテゴリの名前"]').element.value).toBe(''))
+      expect(await readJsonBodies(sentRequests, 'POST'))
+        .toEqual([{ name: 'テスト追加カテゴリ', kind: 'expense', emoji: '🧫' }])
+      expect(wrapper.get('[aria-label="新しいカテゴリの絵文字を選ぶ"]').text()).toBe('')
     })
 
     it('keeps the name in the input and says so when a category with the name already exists', async () => {
@@ -188,14 +236,15 @@ describe('CategoriesModal', () => {
   })
 
   describe('renaming a category', () => {
-    it('turns the row into an input holding the current name once its pen button is pressed', async () => {
-      server.use(http.get(categoriesUrl, () => HttpResponse.json(listedCategories)))
+    it('turns the row into inputs holding the current name and emoji once its pen button is pressed', async () => {
+      server.use(http.get(categoriesUrl, () => HttpResponse.json([{ ...expenseCategory1, emoji: '🧪' }])))
       const wrapper = await mountCategoriesModal()
 
       await wrapper.get('[aria-label="テスト支出カテゴリ1の名前を変更"]').trigger('click')
 
       expect(wrapper.get<HTMLInputElement>('[aria-label="テスト支出カテゴリ1の新しい名前"]').element.value)
         .toBe('テスト支出カテゴリ1')
+      expect(wrapper.get('[aria-label="テスト支出カテゴリ1の絵文字を選ぶ"]').text()).toBe('🧪')
     })
 
     it('puts the new name, then lists the renamed category in place of the input and focuses its pen', async () => {
@@ -214,9 +263,43 @@ describe('CategoriesModal', () => {
 
       await vi.waitFor(() =>
         expect(document.activeElement).toBe(wrapper.get('[aria-label="テスト変更後カテゴリの名前を変更"]').element))
-      expect(await readJsonBodies(sentRequests, 'PUT')).toEqual([{ name: 'テスト変更後カテゴリ' }])
+      expect(await readJsonBodies(sentRequests, 'PUT')).toEqual([{ name: 'テスト変更後カテゴリ', emoji: null }])
       expect(wrapper.find('input[type="text"]').exists()).toBe(false)
       expect(listedNames(wrapper)).toEqual(['テスト変更後カテゴリ', 'テスト支出カテゴリ2'])
+    })
+
+    it('puts the emoji chosen in the picker', async () => {
+      server.use(
+        http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
+        http.put(expenseCategory1Url, () => HttpResponse.json({ ...expenseCategory1, emoji: '🧫' })),
+      )
+      const sentRequests = recordSentRequests()
+      const wrapper = await mountCategoriesModal()
+
+      await wrapper.get('[aria-label="テスト支出カテゴリ1の名前を変更"]').trigger('click')
+      const popover = await openEmojiPicker(wrapper, 'テスト支出カテゴリ1の絵文字を選ぶ')
+      await popover.get('emoji-picker').trigger('emoji-click', { detail: { unicode: '🧫' } })
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+
+      expect(await readJsonBodies(sentRequests, 'PUT')).toEqual([{ name: 'テスト支出カテゴリ1', emoji: '🧫' }])
+    })
+
+    it('puts no emoji once the emoji is removed in the picker', async () => {
+      server.use(
+        http.get(categoriesUrl, () => HttpResponse.json([{ ...expenseCategory1, emoji: '🧪' }])),
+        http.put(expenseCategory1Url, () => HttpResponse.json({ ...expenseCategory1, emoji: null })),
+      )
+      const sentRequests = recordSentRequests()
+      const wrapper = await mountCategoriesModal()
+
+      await wrapper.get('[aria-label="テスト支出カテゴリ1の名前を変更"]').trigger('click')
+      const popover = await openEmojiPicker(wrapper, 'テスト支出カテゴリ1の絵文字を選ぶ')
+      await getButtonByText(popover, '絵文字を外す').trigger('click')
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+
+      expect(await readJsonBodies(sentRequests, 'PUT')).toEqual([{ name: 'テスト支出カテゴリ1', emoji: null }])
     })
 
     it('keeps the input open and says so when a category with the new name already exists', async () => {
@@ -268,7 +351,7 @@ describe('CategoriesModal', () => {
       expect(listedNames(wrapper)).toEqual(['テスト支出カテゴリ2'])
     })
 
-    it('shows an error when the category cannot be renamed', async () => {
+    it('shows an error when the changes to the category cannot be saved', async () => {
       server.use(
         http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
         http.put(expenseCategory1Url, () => new HttpResponse(null, { status: 500 })),
@@ -279,7 +362,7 @@ describe('CategoriesModal', () => {
       await wrapper.get('form').trigger('submit')
       await flushPromises()
 
-      expect(wrapper.get('[role="alert"]').text()).toBe('名前を変更できませんでした。')
+      expect(wrapper.get('[role="alert"]').text()).toBe('変更を保存できませんでした。')
     })
 
     it('puts the row back and focuses its pen button once renaming is cancelled', async () => {

@@ -32,7 +32,7 @@ export default defineConfig({
         },
       },
       {
-        plugins: [vue()],
+        plugins: [vue({ template: { compilerOptions: { isCustomElement: tag => tag === 'emoji-picker' } } })],
         test: {
           name: 'app',
           include: ['src/**/*.test.ts'],
