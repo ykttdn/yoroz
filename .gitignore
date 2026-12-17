@@ -24,7 +24,6 @@ dist-ssr
 *.sw?
 
 # Cloudflare
-.wrangler
-worker-configuration.d.ts
+.cloudflare
 .dev.vars*
 !.dev.vars.example

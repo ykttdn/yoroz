@@ -6,6 +6,6 @@
     "emitDeclarationOnly": false,
     "noEmit": true
   },
-  "include": ["worker/test", "worker/**/*.test.ts", "worker-configuration.d.ts"],
+  "include": ["worker/test", "worker/**/*.test.ts", "cloudflare.config.ts", "package.json", ".cloudflare/types"],
   "exclude": []
 }

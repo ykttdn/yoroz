@@ -3,7 +3,7 @@
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.worker.tsbuildinfo",
     "target": "es2023",
     "lib": ["ES2023"],
-    "types": ["./worker-configuration.d.ts", "node", "@cloudflare/vitest-plugin/types", "vite/client"],
+    "types": ["node", "@cloudflare/vitest-plugin/types", "vite/client"],
     "skipLibCheck": true,
 
     /* Bundler mode */
@@ -24,7 +24,7 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["worker", "worker-configuration.d.ts"],
+  "include": ["worker", "cloudflare.config.ts", "package.json", ".cloudflare/types"],
   // Tests need no .d.ts, and emitting one fails when a test helper's inferred type
   // refers to a library type that has no public import path
   "exclude": ["worker/test", "worker/**/*.test.ts"]

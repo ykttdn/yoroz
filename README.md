@@ -8,7 +8,7 @@ Learn more about the recommended Project Setup and IDE Support in the [Vue Docs 
 
 The SPA and the API are served by a single Worker (`worker/index.ts`, built with Hono). `npm run dev` and `npm run preview` both run it on the Workers runtime.
 
-The Worker's types live in `worker-configuration.d.ts`, which is generated rather than committed. `npm run build` regenerates it, but after a fresh clone run `npm run cf-typegen` once so the editor can resolve it. Run it again after editing `wrangler.jsonc`.
+The Worker's types live in `.cloudflare/types/index.d.ts`, which is generated rather than committed. `npm run dev` and `npm run build` regenerate it, but after a fresh clone run `npm run cf-typegen` once so the editor can resolve it.
 
 ### Google sign-in
 
@@ -18,8 +18,8 @@ The Worker's types live in `worker-configuration.d.ts`, which is generated rathe
    - `http://localhost:5173/auth/google` (`npm run dev`)
    - `http://localhost:4173/auth/google` (`npm run preview`)
    - `https://yoroz.ykttdn.workers.dev/auth/google`
-2. Copy `.dev.vars.example` to `.dev.vars` and fill it in. Generate `AUTH_SECRET` with `openssl rand -base64 32`. `npm run preview` reads the copy that `npm run build` puts in `dist/`, so rebuild after editing `.dev.vars`.
-3. Set the same four values on the deployed Worker once with `npx wrangler secret put <NAME>`. The GitHub Actions deploy does not upload secrets.
+2. Copy `.dev.vars.example` to `.dev.vars` and fill it in. Generate `AUTH_SECRET` with `openssl rand -base64 32`.
+3. Set the same four values on the deployed Worker once with `npx cf workers secrets update <NAME> --worker yoroz`. The GitHub Actions deploy does not upload secrets, and fails if any of the four is missing.
 
 ### Database
 
@@ -29,10 +29,10 @@ The Worker uses a D1 database bound as `DB`, accessed through Drizzle. The schem
 - Run `npm run db:migrate:local` to apply migrations to the local database that `npm run dev` uses. The tests apply them to their own database, so they need no setup.
 - The deploy workflow applies migrations to the production database before deploying the Worker. Migrations must therefore keep the previously deployed code working, since it keeps serving requests until the deploy finishes.
 
-The production database is named `yoroz`, and its `database_id` is in `wrangler.jsonc`. The `CLOUDFLARE_API_TOKEN` used by GitHub Actions needs the D1 Edit permission in addition to what deploying a Worker requires.
+The production database is named `yoroz`, and its ID is `config.d1DatabaseId` in `package.json`, where the `db:*` scripts read it. The `CLOUDFLARE_API_TOKEN` used by GitHub Actions needs the D1 Edit permission in addition to what deploying a Worker requires.
 
 ### Deploying
 
-`npm run deploy` publishes to https://yoroz.ykttdn.workers.dev. It builds first so that a stale `dist/` is never uploaded; `wrangler deploy` on its own would ship whatever was built last. It does not apply migrations; when deploying by hand, run `npx wrangler d1 migrations apply DB --remote` first.
+`npm run deploy` publishes to https://yoroz.ykttdn.workers.dev. It builds first so that a stale `.cloudflare/output` is never uploaded. It does not apply migrations; when deploying by hand, run `npm run db:migrate:remote` first. The deploy workflow needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as repository secrets.
 
-Authenticate once with `npx wrangler login`.
+Authenticate once with `npx cf auth login`.
