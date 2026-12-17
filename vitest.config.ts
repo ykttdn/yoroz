@@ -12,7 +12,7 @@ export default defineConfig({
       {
         plugins: [
           cloudflareTest({
-            wrangler: { configPath: './wrangler.jsonc' },
+            config: true,
             miniflare: {
               bindings: {
                 GOOGLE_CLIENT_ID: 'test-client-id',
