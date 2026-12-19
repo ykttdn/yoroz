@@ -54,7 +54,7 @@ const amountFormat = new Intl.NumberFormat('ja-JP')
 <template>
   <dialog
     ref="dialog"
-    class="modal modal-bottom bg-slate-900/40 md:modal-middle"
+    class="modal modal-bottom open:bg-slate-900/40 md:modal-middle"
     aria-labelledby="delete-transaction-modal-title"
     @cancel="preventCloseWhilePending"
     @close="emit('close')"
