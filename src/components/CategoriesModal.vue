@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useMutation, useQueryClient } from '@tanstack/vue-query'
 import { until } from '@vueuse/core'
-import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 
 import { api, isNotFound, ResponseError } from '../api'
 import close18IconUrl from '../assets/icons/close-1.8.svg?no-inline'
@@ -12,12 +12,11 @@ import { CATEGORIES_QUERY_KEY, useCategoriesQuery } from '../composables/useCate
 import { usePreventCloseWhilePending } from '../composables/usePreventCloseWhilePending'
 import type { Category } from '../types'
 import CategoryForm from './CategoryForm.vue'
+import ModalDialog from './ModalDialog.vue'
 
 const emit = defineEmits<{ close: [] }>()
 
 const dialog = useTemplateRef('dialog')
-
-onMounted(() => dialog.value?.showModal())
 
 // isLoadingError rather than isError, since isError also turns true when fetching the list again fails, and the
 // categories already listed and the open row would then be replaced with the error
@@ -167,9 +166,8 @@ const errorMessage = computed(() => {
 </script>
 
 <template>
-  <dialog
+  <ModalDialog
     ref="dialog"
-    class="modal modal-bottom open:bg-slate-900/40 md:modal-middle"
     aria-labelledby="categories-modal-title"
     @cancel="preventCloseWhilePending"
     @close="emit('close')"
@@ -382,5 +380,5 @@ const errorMessage = computed(() => {
         {{ errorMessage }}
       </p>
     </div>
-  </dialog>
+  </ModalDialog>
 </template>

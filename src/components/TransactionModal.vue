@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useMutation, useQueryClient } from '@tanstack/vue-query'
 import { until } from '@vueuse/core'
-import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 
 import { MAX_AMOUNT, MAX_MEMO_LENGTH } from '../../worker/finances/limits'
 import { api, isNotFound, ResponseError } from '../api'
@@ -11,6 +11,7 @@ import { CATEGORIES_QUERY_KEY, useCategoriesQuery } from '../composables/useCate
 import { usePreventCloseWhilePending } from '../composables/usePreventCloseWhilePending'
 import { fromDateTimeLocal, MAX_DATE_TIME_LOCAL, MIN_DATE_TIME_LOCAL, toDateTimeLocal } from '../finances/datetime'
 import type { Transaction } from '../types'
+import ModalDialog from './ModalDialog.vue'
 
 // Edits the transaction when one is given, and adds a new one otherwise
 const { transaction = undefined } = defineProps<{ transaction?: Transaction }>()
@@ -19,7 +20,7 @@ const emit = defineEmits<{ close: [] }>()
 
 const dialog = useTemplateRef('dialog')
 
-onMounted(() => dialog.value?.showModal())
+const form = useTemplateRef('form')
 
 const kindChoices = [
   { value: 'expense', label: '支出' },
@@ -122,11 +123,11 @@ const { mutate, isPending, isError, error } = useMutation({
         queryClient.invalidateQueries({ queryKey: ['finances', 'transactions'] }),
       ])
     }
-    // Moves focus only when it fell out of the dialog along with the disabled submit button. (When the form was
-    // submitted with Enter, focus stays in the dialog, since the input that has it is never disabled.)
+    // Moves focus only when it fell out of the form along with the disabled submit button. (When the form was
+    // submitted with Enter, focus stays in the form, since the input that has it is never disabled.)
     // focusSubmitButtonOnceSettled isn't awaited, since it waits for isPending, which turns false only once onError
     // returns
-    if (!dialog.value?.contains(document.activeElement)) {
+    if (!form.value?.contains(document.activeElement)) {
       focusSubmitButtonOnceSettled()
     }
   },
@@ -144,14 +145,14 @@ const preventCloseWhilePending = usePreventCloseWhilePending(isPending)
 </script>
 
 <template>
-  <dialog
+  <ModalDialog
     ref="dialog"
-    class="modal modal-bottom open:bg-slate-900/40 md:modal-middle"
     aria-labelledby="transaction-modal-title"
     @cancel="preventCloseWhilePending"
     @close="emit('close')"
   >
     <form
+      ref="form"
       class="modal-box flex flex-col gap-5 rounded-t-3xl px-5 pt-2 pb-7 shadow-xl shadow-slate-900/20 md:max-w-130 md:rounded-[20px] md:px-7 md:pt-6"
       @submit.prevent="mutate()"
     >
@@ -336,5 +337,5 @@ const preventCloseWhilePending = usePreventCloseWhilePending(isPending)
         </button>
       </div>
     </form>
-  </dialog>
+  </ModalDialog>
 </template>
