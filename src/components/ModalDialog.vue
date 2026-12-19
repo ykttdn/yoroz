@@ -14,6 +14,16 @@ onMounted(() => {
   dialog.value?.showModal()
 })
 
+// Dispatching a cancel event before closing passes a click outside the modal box through the same cancel handler as
+// Escape, so that a modal can keep itself open while its request is pending by preventing that event
+const closeUnlessCancelPrevented = () => {
+  const cancel = new Event('cancel', { cancelable: true })
+  dialog.value?.dispatchEvent(cancel)
+  if (!cancel.defaultPrevented) {
+    dialog.value?.close()
+  }
+}
+
 defineExpose({ close: () => dialog.value?.close() })
 </script>
 
@@ -23,5 +33,10 @@ defineExpose({ close: () => dialog.value?.close() })
     class="modal modal-bottom open:bg-slate-900/40 md:modal-middle"
   >
     <slot />
+    <div
+      aria-hidden="true"
+      class="modal-backdrop"
+      @click="closeUnlessCancelPrevented"
+    />
   </dialog>
 </template>
