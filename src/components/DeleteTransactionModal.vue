@@ -1,20 +1,19 @@
 <script setup lang="ts">
 import { useMutation, useQueryClient } from '@tanstack/vue-query'
 import { until } from '@vueuse/core'
-import { nextTick, onMounted, useTemplateRef } from 'vue'
+import { nextTick, useTemplateRef } from 'vue'
 
 import { api, ResponseError } from '../api'
 import { usePreventCloseWhilePending } from '../composables/usePreventCloseWhilePending'
 import { formatDay, formatTime } from '../finances/datetime'
 import type { Transaction } from '../types'
+import ModalDialog from './ModalDialog.vue'
 
 const { transaction } = defineProps<{ transaction: Transaction }>()
 
 const emit = defineEmits<{ close: [] }>()
 
 const dialog = useTemplateRef('dialog')
-
-onMounted(() => dialog.value?.showModal())
 
 const cancelButton = useTemplateRef('cancelButton')
 
@@ -52,9 +51,8 @@ const amountFormat = new Intl.NumberFormat('ja-JP')
 </script>
 
 <template>
-  <dialog
+  <ModalDialog
     ref="dialog"
-    class="modal modal-bottom bg-slate-900/40 md:modal-middle"
     aria-labelledby="delete-transaction-modal-title"
     @cancel="preventCloseWhilePending"
     @close="emit('close')"
@@ -121,5 +119,5 @@ const amountFormat = new Intl.NumberFormat('ja-JP')
         </button>
       </div>
     </div>
-  </dialog>
+  </ModalDialog>
 </template>

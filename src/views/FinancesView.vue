@@ -130,24 +130,32 @@ const { data: categories, isLoadingError: isCategoriesLoadingError } = useCatego
         カテゴリを管理
       </button>
     </div>
-    <CategoriesModal
-      v-if="isManagingCategories"
-      @close="isManagingCategories = false"
-    />
-    <TransactionModal
-      v-if="isAddingTransaction"
-      @close="isAddingTransaction = false"
-    />
-    <TransactionModal
-      v-if="transactionToEdit"
-      :transaction="transactionToEdit"
-      @close="closeTransactionMenuModal(transactionToEdit!)"
-    />
-    <DeleteTransactionModal
-      v-if="transactionToDelete"
-      :transaction="transactionToDelete"
-      @close="closeTransactionMenuModal(transactionToDelete!)"
-    />
+    <Transition>
+      <CategoriesModal
+        v-if="isManagingCategories"
+        @close="isManagingCategories = false"
+      />
+    </Transition>
+    <Transition>
+      <TransactionModal
+        v-if="isAddingTransaction"
+        @close="isAddingTransaction = false"
+      />
+    </Transition>
+    <Transition>
+      <TransactionModal
+        v-if="transactionToEdit"
+        :transaction="transactionToEdit"
+        @close="closeTransactionMenuModal(transactionToEdit!)"
+      />
+    </Transition>
+    <Transition>
+      <DeleteTransactionModal
+        v-if="transactionToDelete"
+        :transaction="transactionToDelete"
+        @close="closeTransactionMenuModal(transactionToDelete!)"
+      />
+    </Transition>
     <div class="flex min-w-0 basis-full flex-col gap-4 md:flex-[999_1_560px]">
       <template v-if="yearMonth === undefined">
         <div
