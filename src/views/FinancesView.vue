@@ -7,11 +7,11 @@ import { MAX_YEAR, MIN_YEAR } from '../../worker/finances/datetime'
 import { api } from '../api'
 import plusIconUrl from '../assets/icons/plus.svg?no-inline'
 import tagIconUrl from '../assets/icons/tag.svg?no-inline'
-import CategoriesModal from '../components/CategoriesModal.vue'
 import MonthNav from '../components/MonthNav.vue'
 import MonthTotals from '../components/MonthTotals.vue'
 import TransactionList from '../components/TransactionList.vue'
 import { useCategoriesQuery } from '../composables/useCategoriesQuery'
+import CategoriesModalContainer from '../containers/CategoriesModalContainer.vue'
 import DeleteTransactionModalContainer from '../containers/DeleteTransactionModalContainer.vue'
 import TransactionModalContainer from '../containers/TransactionModalContainer.vue'
 import { currentYearMonth, isListableYearMonth } from '../finances/datetime'
@@ -131,7 +131,7 @@ const { data: categories, isLoadingError: isCategoriesLoadingError } = useCatego
       </button>
     </div>
     <Transition>
-      <CategoriesModal
+      <CategoriesModalContainer
         v-if="isManagingCategories"
         @close="isManagingCategories = false"
       />

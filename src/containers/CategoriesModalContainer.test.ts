@@ -8,7 +8,7 @@ import { createQueryClient } from '../queryClient'
 import { getButtonByText, pressEscape } from '../test/helpers'
 import { readJsonBodies, recordSentRequests, server } from '../test/setup'
 import type { Category } from '../types'
-import CategoriesModal from './CategoriesModal.vue'
+import CategoriesModalContainer from './CategoriesModalContainer.vue'
 
 // The picker needs IndexedDB, which happy-dom lacks, so emoji-picker-element is mocked to leave <emoji-picker>
 // undefined, and the tests fire its emoji-click themselves
@@ -29,8 +29,8 @@ const expenseCategory1Url = `/api/finances/categories/${expenseCategory1.id}`
 
 const duplicateNameResponse = () => HttpResponse.json({ error: 'Test duplicate error' }, { status: 409 })
 
-const mountCategoriesModal = async (queryClient = createQueryClient()) => {
-  const wrapper = mount(CategoriesModal, {
+const mountCategoriesModalContainer = async (queryClient = createQueryClient()) => {
+  const wrapper = mount(CategoriesModalContainer, {
     attachTo: document.body,
     global: { plugins: [[VueQueryPlugin, { queryClient }]] },
   })
@@ -38,11 +38,14 @@ const mountCategoriesModal = async (queryClient = createQueryClient()) => {
   return wrapper
 }
 
-const listedNames = (wrapper: Awaited<ReturnType<typeof mountCategoriesModal>>) =>
+const listedNames = (wrapper: Awaited<ReturnType<typeof mountCategoriesModalContainer>>) =>
   wrapper.findAll('li > div > span').map(name => name.text())
 
 // happy-dom doesn't open a popover when its button is pressed, so the toggle event that opening fires is sent instead
-const openEmojiPicker = async (wrapper: Awaited<ReturnType<typeof mountCategoriesModal>>, buttonLabel: string) => {
+const openEmojiPicker = async (
+  wrapper: Awaited<ReturnType<typeof mountCategoriesModalContainer>>,
+  buttonLabel: string,
+) => {
   const popoverId = wrapper.get(`[aria-label="${buttonLabel}"]`).attributes('popovertarget')
   await wrapper.get(`[id="${popoverId}"]`).trigger('toggle', { newState: 'open' })
   await flushPromises()
@@ -51,10 +54,10 @@ const openEmojiPicker = async (wrapper: Awaited<ReturnType<typeof mountCategorie
 
 enableAutoUnmount(afterEach)
 
-describe('CategoriesModal', () => {
+describe('CategoriesModalContainer', () => {
   it('lists the expense categories first and the income categories once the income tab is chosen', async () => {
     server.use(http.get(categoriesUrl, () => HttpResponse.json(listedCategories)))
-    const wrapper = await mountCategoriesModal()
+    const wrapper = await mountCategoriesModalContainer()
 
     expect(listedNames(wrapper)).toEqual(['テスト支出カテゴリ1', 'テスト支出カテゴリ2'])
 
@@ -66,14 +69,14 @@ describe('CategoriesModal', () => {
   it('shows the emoji of a category that has one before its name, and only the name for the others', async () => {
     const categoryWithEmoji: Category = { id: 4, name: 'テスト絵文字カテゴリ', kind: 'expense', emoji: '🧪' }
     server.use(http.get(categoriesUrl, () => HttpResponse.json([categoryWithEmoji, expenseCategory2])))
-    const wrapper = await mountCategoriesModal()
+    const wrapper = await mountCategoriesModalContainer()
 
     expect(wrapper.findAll('li').map(row => row.text())).toEqual(['🧪テスト絵文字カテゴリ', 'テスト支出カテゴリ2'])
   })
 
   it('marks the chosen kind to take focus when the modal opens', async () => {
     server.use(http.get(categoriesUrl, () => HttpResponse.json(listedCategories)))
-    const wrapper = await mountCategoriesModal()
+    const wrapper = await mountCategoriesModalContainer()
 
     expect(wrapper.findAll('[autofocus]').map(element => element.element))
       .toEqual([wrapper.get('input[value="expense"]').element])
@@ -81,7 +84,7 @@ describe('CategoriesModal', () => {
 
   it('says the categories could not be loaded, rather than that there are none, when fetching them fails', async () => {
     server.use(http.get(categoriesUrl, () => new HttpResponse(null, { status: 500 })))
-    const wrapper = await mountCategoriesModal()
+    const wrapper = await mountCategoriesModalContainer()
 
     expect(wrapper.get('[role="alert"]').text()).toBe('カテゴリを読み込めませんでした。')
     expect(wrapper.text()).not.toContain('カテゴリはありません。')
@@ -96,7 +99,7 @@ describe('CategoriesModal', () => {
         HttpResponse.json({ id: 4, name: 'テスト追加カテゴリ', kind: 'expense' }, { status: 201 })),
     )
     const sentRequests = recordSentRequests()
-    const wrapper = await mountCategoriesModal()
+    const wrapper = await mountCategoriesModalContainer()
 
     await getButtonByText(wrapper, 'カテゴリを追加').trigger('click')
     await wrapper.get('[aria-label="新しいカテゴリの名前"]').setValue('テスト追加カテゴリ')
@@ -112,7 +115,7 @@ describe('CategoriesModal', () => {
   describe('adding a category', () => {
     it('shows an input below the list once the add button is pressed', async () => {
       server.use(http.get(categoriesUrl, () => HttpResponse.json(listedCategories)))
-      const wrapper = await mountCategoriesModal()
+      const wrapper = await mountCategoriesModalContainer()
 
       await getButtonByText(wrapper, 'カテゴリを追加').trigger('click')
 
@@ -121,7 +124,7 @@ describe('CategoriesModal', () => {
 
     it('marks a name longer than the limit invalid', async () => {
       server.use(http.get(categoriesUrl, () => HttpResponse.json(listedCategories)))
-      const wrapper = await mountCategoriesModal()
+      const wrapper = await mountCategoriesModalContainer()
 
       await getButtonByText(wrapper, 'カテゴリを追加').trigger('click')
       await wrapper.get('[aria-label="新しいカテゴリの名前"]').setValue('x'.repeat(MAX_CATEGORY_NAME_LENGTH + 1))
@@ -138,7 +141,7 @@ describe('CategoriesModal', () => {
         http.post(categoriesUrl, () => HttpResponse.json(addedCategory, { status: 201 })),
       )
       const sentRequests = recordSentRequests()
-      const wrapper = await mountCategoriesModal()
+      const wrapper = await mountCategoriesModalContainer()
 
       await wrapper.get('input[value="income"]').setValue()
       await getButtonByText(wrapper, 'カテゴリを追加').trigger('click')
@@ -159,7 +162,7 @@ describe('CategoriesModal', () => {
           HttpResponse.json({ id: 4, name: 'テスト追加カテゴリ', kind: 'expense', emoji: '🧫' }, { status: 201 })),
       )
       const sentRequests = recordSentRequests()
-      const wrapper = await mountCategoriesModal()
+      const wrapper = await mountCategoriesModalContainer()
 
       await getButtonByText(wrapper, 'カテゴリを追加').trigger('click')
       await wrapper.get('[aria-label="新しいカテゴリの名前"]').setValue('テスト追加カテゴリ')
@@ -179,7 +182,7 @@ describe('CategoriesModal', () => {
         http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
         http.post(categoriesUrl, duplicateNameResponse),
       )
-      const wrapper = await mountCategoriesModal()
+      const wrapper = await mountCategoriesModalContainer()
 
       await getButtonByText(wrapper, 'カテゴリを追加').trigger('click')
       await wrapper.get('[aria-label="新しいカテゴリの名前"]').setValue('テスト支出カテゴリ1')
@@ -196,7 +199,7 @@ describe('CategoriesModal', () => {
         http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
         http.post(categoriesUrl, duplicateNameResponse),
       )
-      const wrapper = await mountCategoriesModal()
+      const wrapper = await mountCategoriesModalContainer()
 
       await getButtonByText(wrapper, 'カテゴリを追加').trigger('click')
       await wrapper.get('[aria-label="新しいカテゴリの名前"]').setValue('テスト支出カテゴリ1')
@@ -212,7 +215,7 @@ describe('CategoriesModal', () => {
         http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
         http.post(categoriesUrl, () => new HttpResponse(null, { status: 500 })),
       )
-      const wrapper = await mountCategoriesModal()
+      const wrapper = await mountCategoriesModalContainer()
 
       await getButtonByText(wrapper, 'カテゴリを追加').trigger('click')
       await wrapper.get('[aria-label="新しいカテゴリの名前"]').setValue('テスト追加カテゴリ')
@@ -224,7 +227,7 @@ describe('CategoriesModal', () => {
 
     it('hides the input and focuses the add button once adding is cancelled', async () => {
       server.use(http.get(categoriesUrl, () => HttpResponse.json(listedCategories)))
-      const wrapper = await mountCategoriesModal()
+      const wrapper = await mountCategoriesModalContainer()
 
       await getButtonByText(wrapper, 'カテゴリを追加').trigger('click')
       await wrapper.get('[aria-label="キャンセル"]').trigger('click')
@@ -238,7 +241,7 @@ describe('CategoriesModal', () => {
   describe('renaming a category', () => {
     it('turns the row into inputs holding the current name and emoji once its pen button is pressed', async () => {
       server.use(http.get(categoriesUrl, () => HttpResponse.json([{ ...expenseCategory1, emoji: '🧪' }])))
-      const wrapper = await mountCategoriesModal()
+      const wrapper = await mountCategoriesModalContainer()
 
       await wrapper.get('[aria-label="テスト支出カテゴリ1の名前を変更"]').trigger('click')
 
@@ -255,7 +258,7 @@ describe('CategoriesModal', () => {
         http.put(expenseCategory1Url, () => HttpResponse.json(renamedCategory)),
       )
       const sentRequests = recordSentRequests()
-      const wrapper = await mountCategoriesModal()
+      const wrapper = await mountCategoriesModalContainer()
 
       await wrapper.get('[aria-label="テスト支出カテゴリ1の名前を変更"]').trigger('click')
       await wrapper.get('[aria-label="テスト支出カテゴリ1の新しい名前"]').setValue('テスト変更後カテゴリ')
@@ -274,7 +277,7 @@ describe('CategoriesModal', () => {
         http.put(expenseCategory1Url, () => HttpResponse.json({ ...expenseCategory1, emoji: '🧫' })),
       )
       const sentRequests = recordSentRequests()
-      const wrapper = await mountCategoriesModal()
+      const wrapper = await mountCategoriesModalContainer()
 
       await wrapper.get('[aria-label="テスト支出カテゴリ1の名前を変更"]').trigger('click')
       const popover = await openEmojiPicker(wrapper, 'テスト支出カテゴリ1の絵文字を選ぶ')
@@ -291,7 +294,7 @@ describe('CategoriesModal', () => {
         http.put(expenseCategory1Url, () => HttpResponse.json({ ...expenseCategory1, emoji: null })),
       )
       const sentRequests = recordSentRequests()
-      const wrapper = await mountCategoriesModal()
+      const wrapper = await mountCategoriesModalContainer()
 
       await wrapper.get('[aria-label="テスト支出カテゴリ1の名前を変更"]').trigger('click')
       const popover = await openEmojiPicker(wrapper, 'テスト支出カテゴリ1の絵文字を選ぶ')
@@ -307,7 +310,7 @@ describe('CategoriesModal', () => {
         http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
         http.put(expenseCategory1Url, duplicateNameResponse),
       )
-      const wrapper = await mountCategoriesModal()
+      const wrapper = await mountCategoriesModalContainer()
 
       await wrapper.get('[aria-label="テスト支出カテゴリ1の名前を変更"]').trigger('click')
       await wrapper.get('[aria-label="テスト支出カテゴリ1の新しい名前"]').setValue('テスト支出カテゴリ2')
@@ -323,7 +326,7 @@ describe('CategoriesModal', () => {
         http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
         http.put(expenseCategory1Url, duplicateNameResponse),
       )
-      const wrapper = await mountCategoriesModal()
+      const wrapper = await mountCategoriesModalContainer()
 
       await wrapper.get('[aria-label="テスト支出カテゴリ1の名前を変更"]').trigger('click')
       await wrapper.get('[aria-label="テスト支出カテゴリ1の新しい名前"]').setValue('テスト支出カテゴリ2')
@@ -340,7 +343,7 @@ describe('CategoriesModal', () => {
         http.get(categoriesUrl, () => HttpResponse.json([incomeCategory, expenseCategory2])),
         http.put(expenseCategory1Url, () => new HttpResponse(null, { status: 404 })),
       )
-      const wrapper = await mountCategoriesModal()
+      const wrapper = await mountCategoriesModalContainer()
 
       await wrapper.get('[aria-label="テスト支出カテゴリ1の名前を変更"]').trigger('click')
       await wrapper.get('form').trigger('submit')
@@ -356,7 +359,7 @@ describe('CategoriesModal', () => {
         http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
         http.put(expenseCategory1Url, () => new HttpResponse(null, { status: 500 })),
       )
-      const wrapper = await mountCategoriesModal()
+      const wrapper = await mountCategoriesModalContainer()
 
       await wrapper.get('[aria-label="テスト支出カテゴリ1の名前を変更"]').trigger('click')
       await wrapper.get('form').trigger('submit')
@@ -368,7 +371,7 @@ describe('CategoriesModal', () => {
     it('puts the row back and focuses its pen button once renaming is cancelled', async () => {
       server.use(http.get(categoriesUrl, () => HttpResponse.json(listedCategories)))
       const sentRequests = recordSentRequests()
-      const wrapper = await mountCategoriesModal()
+      const wrapper = await mountCategoriesModalContainer()
 
       await wrapper.get('[aria-label="テスト支出カテゴリ1の名前を変更"]').trigger('click')
       await wrapper.get('[aria-label="キャンセル"]').trigger('click')
@@ -384,7 +387,7 @@ describe('CategoriesModal', () => {
     it('asks for confirmation in the row with its cancel button focused, without deleting yet', async () => {
       server.use(http.get(categoriesUrl, () => HttpResponse.json(listedCategories)))
       const sentRequests = recordSentRequests()
-      const wrapper = await mountCategoriesModal()
+      const wrapper = await mountCategoriesModalContainer()
 
       await wrapper.get('[aria-label="テスト支出カテゴリ1を削除"]').trigger('click')
       await flushPromises()
@@ -400,7 +403,7 @@ describe('CategoriesModal', () => {
         http.get(categoriesUrl, () => HttpResponse.json([incomeCategory, expenseCategory2])),
         http.delete(expenseCategory1Url, () => new HttpResponse(null, { status: 204 })),
       )
-      const wrapper = await mountCategoriesModal()
+      const wrapper = await mountCategoriesModalContainer()
 
       await wrapper.get('[aria-label="テスト支出カテゴリ1を削除"]').trigger('click')
       await getButtonByText(wrapper, '削除').trigger('click')
@@ -419,7 +422,7 @@ describe('CategoriesModal', () => {
       const queryClient = createQueryClient()
       const transactionsQueryKey = ['finances', 'transactions', '2026-09']
       queryClient.setQueryData(transactionsQueryKey, [])
-      const wrapper = await mountCategoriesModal(queryClient)
+      const wrapper = await mountCategoriesModalContainer(queryClient)
 
       await wrapper.get('[aria-label="テスト支出カテゴリ1を削除"]').trigger('click')
       await getButtonByText(wrapper, '削除').trigger('click')
@@ -433,7 +436,7 @@ describe('CategoriesModal', () => {
         http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
         http.delete(expenseCategory1Url, () => new HttpResponse(null, { status: 500 })),
       )
-      const wrapper = await mountCategoriesModal()
+      const wrapper = await mountCategoriesModalContainer()
 
       await wrapper.get('[aria-label="テスト支出カテゴリ1を削除"]').trigger('click')
       await getButtonByText(wrapper, '削除').trigger('click')
@@ -447,7 +450,7 @@ describe('CategoriesModal', () => {
     it('puts the row back without deleting and focuses its trash button once confirmation is cancelled', async () => {
       server.use(http.get(categoriesUrl, () => HttpResponse.json(listedCategories)))
       const sentRequests = recordSentRequests()
-      const wrapper = await mountCategoriesModal()
+      const wrapper = await mountCategoriesModalContainer()
 
       await wrapper.get('[aria-label="テスト支出カテゴリ1を削除"]').trigger('click')
       await getButtonByText(wrapper, 'キャンセル').trigger('click')
@@ -464,7 +467,7 @@ describe('CategoriesModal', () => {
       http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
       http.delete(expenseCategory1Url, () => new HttpResponse(null, { status: 500 })),
     )
-    const wrapper = await mountCategoriesModal()
+    const wrapper = await mountCategoriesModalContainer()
 
     await wrapper.get('[aria-label="テスト支出カテゴリ1を削除"]').trigger('click')
     await getButtonByText(wrapper, '削除').trigger('click')
@@ -476,7 +479,7 @@ describe('CategoriesModal', () => {
 
   it('closes the open row when another tab is chosen', async () => {
     server.use(http.get(categoriesUrl, () => HttpResponse.json(listedCategories)))
-    const wrapper = await mountCategoriesModal()
+    const wrapper = await mountCategoriesModalContainer()
 
     await getButtonByText(wrapper, 'カテゴリを追加').trigger('click')
     await wrapper.get('input[value="income"]').setValue()
@@ -489,7 +492,7 @@ describe('CategoriesModal', () => {
       http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
       http.delete(expenseCategory1Url, () => delay('infinite')),
     )
-    const wrapper = await mountCategoriesModal()
+    const wrapper = await mountCategoriesModalContainer()
 
     await wrapper.get('[aria-label="テスト支出カテゴリ1を削除"]').trigger('click')
     await getButtonByText(wrapper, '削除').trigger('click')
@@ -500,7 +503,7 @@ describe('CategoriesModal', () => {
 
   it('closes when the close button is pressed', async () => {
     server.use(http.get(categoriesUrl, () => HttpResponse.json(listedCategories)))
-    const wrapper = await mountCategoriesModal()
+    const wrapper = await mountCategoriesModalContainer()
 
     await wrapper.get('[aria-label="閉じる"]').trigger('click')
 
