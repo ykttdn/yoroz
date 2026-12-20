@@ -1,60 +1,35 @@
 <script setup lang="ts">
-import { useMutation, useQueryClient } from '@tanstack/vue-query'
-import { until } from '@vueuse/core'
-import { nextTick, useTemplateRef } from 'vue'
+import { useTemplateRef } from 'vue'
 
-import { api, ResponseError } from '../api'
-import { usePreventCloseWhilePending } from '../composables/usePreventCloseWhilePending'
 import { formatDay, formatTime } from '../finances/datetime'
 import type { Transaction } from '../types'
 import ModalDialog from './ModalDialog.vue'
 
-const { transaction } = defineProps<{ transaction: Transaction }>()
+const { transaction, isPending, isError } = defineProps<{
+  transaction: Transaction
+  isPending: boolean
+  isError: boolean
+}>()
 
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ confirm: [], cancel: [event: Event], close: [] }>()
 
 const dialog = useTemplateRef('dialog')
 
 const cancelButton = useTemplateRef('cancelButton')
 
-const queryClient = useQueryClient()
-
-const { mutate, isPending, isError } = useMutation({
-  mutationFn: async () => {
-    const res = await api.finances.transactions[':id'].$delete({ param: { id: String(transaction.id) } })
-    if (!res.ok) {
-      throw new ResponseError(`/api/finances/transactions failed: ${res.status}`, res.status)
-    }
-  },
-  // Waits for the list to be fetched again before closing, so that FinancesView doesn't focus a menu button that the
-  // fetch then removes, which would leave focus on the body
-  onSuccess: async () => {
-    await queryClient.invalidateQueries({ queryKey: ['finances', 'transactions'] })
-    dialog.value?.close()
-  },
-  onError: () => {
-    focusCancelButtonOnceSettled()
-  },
-})
-
-// Disabling the delete button while pending leaves focus on the body. onError runs before isPending turns false,
-// while the cancel button is still disabled, and the button takes focus only once the render that follows enables it
-const focusCancelButtonOnceSettled = async () => {
-  await until(isPending).toBe(false)
-  await nextTick()
-  cancelButton.value?.focus()
-}
-
-const preventCloseWhilePending = usePreventCloseWhilePending(isPending)
-
 const amountFormat = new Intl.NumberFormat('ja-JP')
+
+defineExpose({
+  close: () => dialog.value?.close(),
+  focusCancelButton: () => cancelButton.value?.focus(),
+})
 </script>
 
 <template>
   <ModalDialog
     ref="dialog"
     aria-labelledby="delete-transaction-modal-title"
-    @cancel="preventCloseWhilePending"
+    @cancel="emit('cancel', $event)"
     @close="emit('close')"
   >
     <div
@@ -109,7 +84,7 @@ const amountFormat = new Intl.NumberFormat('ja-JP')
           type="button"
           class="btn h-13 rounded-[14px] text-base shadow-none btn-error md:h-11 md:min-w-30 md:rounded-xl md:px-6 md:text-[15px]"
           :disabled="isPending"
-          @click="mutate()"
+          @click="emit('confirm')"
         >
           <span
             v-if="isPending"

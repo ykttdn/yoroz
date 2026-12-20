@@ -8,12 +8,12 @@ import { api } from '../api'
 import plusIconUrl from '../assets/icons/plus.svg?no-inline'
 import tagIconUrl from '../assets/icons/tag.svg?no-inline'
 import CategoriesModal from '../components/CategoriesModal.vue'
-import DeleteTransactionModal from '../components/DeleteTransactionModal.vue'
 import MonthNav from '../components/MonthNav.vue'
 import MonthTotals from '../components/MonthTotals.vue'
 import TransactionList from '../components/TransactionList.vue'
 import TransactionModal from '../components/TransactionModal.vue'
 import { useCategoriesQuery } from '../composables/useCategoriesQuery'
+import DeleteTransactionModalContainer from '../containers/DeleteTransactionModalContainer.vue'
 import { currentYearMonth, isListableYearMonth } from '../finances/datetime'
 import { transactionMenuButtonId } from '../finances/transactionMenu'
 import type { Transaction } from '../types'
@@ -150,7 +150,7 @@ const { data: categories, isLoadingError: isCategoriesLoadingError } = useCatego
       />
     </Transition>
     <Transition>
-      <DeleteTransactionModal
+      <DeleteTransactionModalContainer
         v-if="transactionToDelete"
         :transaction="transactionToDelete"
         @close="closeTransactionMenuModal(transactionToDelete!)"
