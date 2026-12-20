@@ -1,22 +1,38 @@
 <script setup lang="ts">
-import { useMutation, useQueryClient } from '@tanstack/vue-query'
-import { until } from '@vueuse/core'
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { computed, useTemplateRef, watch } from 'vue'
 
 import { MAX_AMOUNT, MAX_MEMO_LENGTH } from '../../worker/finances/limits'
-import { api, isNotFound, ResponseError } from '../api'
 import check2IconUrl from '../assets/icons/check-2.svg?no-inline'
 import close18IconUrl from '../assets/icons/close-1.8.svg?no-inline'
-import { CATEGORIES_QUERY_KEY, useCategoriesQuery } from '../composables/useCategoriesQuery'
-import { usePreventCloseWhilePending } from '../composables/usePreventCloseWhilePending'
-import { fromDateTimeLocal, MAX_DATE_TIME_LOCAL, MIN_DATE_TIME_LOCAL, toDateTimeLocal } from '../finances/datetime'
-import type { Transaction } from '../types'
+import { MAX_DATE_TIME_LOCAL, MIN_DATE_TIME_LOCAL } from '../finances/datetime'
+import type { Category, Transaction } from '../types'
 import ModalDialog from './ModalDialog.vue'
 
-// Edits the transaction when one is given, and adds a new one otherwise
-const { transaction = undefined } = defineProps<{ transaction?: Transaction }>()
+export type TransactionModalErrorKind = 'transactionDeleted' | 'categoryDeleted' | 'failed'
 
-const emit = defineEmits<{ close: [] }>()
+const {
+  isEditing,
+  categories,
+  isCategoriesPending,
+  isCategoriesLoadingError,
+  isPending,
+  errorKind,
+} = defineProps<{
+  isEditing: boolean
+  categories: Category[] | undefined
+  isCategoriesPending: boolean
+  isCategoriesLoadingError: boolean
+  isPending: boolean
+  errorKind: TransactionModalErrorKind | undefined
+}>()
+
+const kind = defineModel<Transaction['kind']>('kind', { required: true })
+const amount = defineModel<number | ''>('amount', { required: true })
+const occurredAt = defineModel<string>('occurredAt', { required: true })
+const categoryId = defineModel<number | null>('categoryId', { required: true })
+const memo = defineModel<string>('memo', { required: true })
+
+const emit = defineEmits<{ submit: [], cancel: [event: Event], close: [] }>()
 
 const dialog = useTemplateRef('dialog')
 
@@ -27,29 +43,8 @@ const kindChoices = [
   { value: 'income', label: '収入' },
 ] as const
 
-const kind = ref<Transaction['kind']>(transaction?.kind ?? 'expense')
-const amount = ref<number | ''>(transaction?.amount ?? '')
-const occurredAt = ref(toDateTimeLocal(transaction ? new Date(transaction.occurredAt) : new Date()))
-const categoryId = ref(transaction?.categoryId ?? null)
-const memo = ref(transaction?.memo ?? '')
-
-// Each category belongs to one kind, so changing the kind swaps categoryId for the one last chosen under the new kind,
-// both to keep the server from rejecting the transaction and to keep the category chosen for a kind from being lost
-// when the kind is changed and then changed back
-const chosenCategoryIdsByKind: Record<Transaction['kind'], number | null> = { expense: null, income: null }
-watch(kind, (newKind, oldKind) => {
-  chosenCategoryIdsByKind[oldKind] = categoryId.value
-  categoryId.value = chosenCategoryIdsByKind[newKind]
-})
-
-const {
-  data: categories,
-  isPending: isCategoriesPending,
-  isLoadingError: isCategoriesLoadingError,
-} = useCategoriesQuery()
-
 const categoriesOfKind = computed(() =>
-  (categories.value ?? []).filter(category => category.kind === kind.value))
+  (categories ?? []).filter(category => category.kind === kind.value))
 
 const isChosenCategoryListed = computed(() =>
   categoryId.value === null || categoriesOfKind.value.some(category => category.id === categoryId.value))
@@ -61,9 +56,9 @@ const categoryChoices = computed(() => {
       ({ id: category.id, label: category.name, emoji: category.emoji, isDisabled: false })),
   ]
   if (!isChosenCategoryListed.value) {
-    const label = isCategoriesPending.value
+    const label = isCategoriesPending
       ? '読み込み中…'
-      : isCategoriesLoadingError.value ? '選択中のカテゴリ' : '不明なカテゴリ'
+      : isCategoriesLoadingError ? '選択中のカテゴリ' : '不明なカテゴリ'
     choices.push({ id: categoryId.value, label, emoji: null, isDisabled: true })
   }
   return choices
@@ -79,82 +74,24 @@ watch(memo, () => {
 
 const submitButton = useTemplateRef('submitButton')
 
-const isConflict = (error: unknown) => error instanceof ResponseError && error.status === 409
-
-const queryClient = useQueryClient()
-
-const { mutate, isPending, isError, error } = useMutation({
-  mutationFn: async () => {
-    const json = {
-      occurredAt: fromDateTimeLocal(occurredAt.value),
-      kind: kind.value,
-      amount: Number(amount.value),
-      categoryId: categoryId.value,
-      memo: memo.value,
-    }
-    const res = transaction
-      ? await api.finances.transactions[':id'].$put({ param: { id: String(transaction.id) }, json })
-      : await api.finances.transactions.$post({ json })
-    if (!res.ok) {
-      throw new ResponseError(`/api/finances/transactions failed: ${res.status}`, res.status)
-    }
-  },
-  // Waits for the list to be fetched again before closing, so that FinancesView doesn't focus a menu button that the
-  // fetch then replaces or removes, which would leave focus on the body
-  onSuccess: async () => {
-    await queryClient.invalidateQueries({ queryKey: ['finances', 'transactions'] })
-    dialog.value?.close()
-  },
-  // A 404 means the transaction was deleted elsewhere, so the list is fetched again to stop showing it. The fetch is
-  // awaited since isPending stays true until onError returns, which keeps the buttons disabled. Cancelling before the
-  // fetch ends would let FinancesView focus the transaction's menu button that the fetch then removes
-  onError: async (mutationError) => {
-    if (isNotFound(mutationError)) {
-      await queryClient.invalidateQueries({ queryKey: ['finances', 'transactions'] })
-    }
-    // A 409 means the chosen category was deleted elsewhere, so the transaction goes back to no category so that saving
-    // again succeeds. The categories are fetched again to stop offering the deleted one, and the transactions as well,
-    // so that the edit modal opened again doesn't start with the deleted category, which the server has taken out of
-    // the transactions
-    if (isConflict(mutationError)) {
-      categoryId.value = null
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: CATEGORIES_QUERY_KEY }),
-        queryClient.invalidateQueries({ queryKey: ['finances', 'transactions'] }),
-      ])
-    }
-    // Moves focus only when it fell out of the form along with the disabled submit button. (When the form was
-    // submitted with Enter, focus stays in the form, since the input that has it is never disabled.)
-    // focusSubmitButtonOnceSettled isn't awaited, since it waits for isPending, which turns false only once onError
-    // returns
-    if (!form.value?.contains(document.activeElement)) {
-      focusSubmitButtonOnceSettled()
-    }
-  },
+defineExpose({
+  close: () => dialog.value?.close(),
+  focusSubmitButton: () => submitButton.value?.focus(),
+  containsFocus: () => form.value?.contains(document.activeElement) ?? false,
 })
-
-// onError runs before isPending turns false, while the submit button is still disabled, and the button takes focus
-// only once the render that follows enables it
-const focusSubmitButtonOnceSettled = async () => {
-  await until(isPending).toBe(false)
-  await nextTick()
-  submitButton.value?.focus()
-}
-
-const preventCloseWhilePending = usePreventCloseWhilePending(isPending)
 </script>
 
 <template>
   <ModalDialog
     ref="dialog"
     aria-labelledby="transaction-modal-title"
-    @cancel="preventCloseWhilePending"
+    @cancel="emit('cancel', $event)"
     @close="emit('close')"
   >
     <form
       ref="form"
       class="modal-box flex flex-col gap-5 rounded-t-3xl px-5 pt-2 pb-7 shadow-xl shadow-slate-900/20 md:max-w-130 md:rounded-[20px] md:px-7 md:pt-6"
-      @submit.prevent="mutate()"
+      @submit.prevent="emit('submit')"
     >
       <span
         aria-hidden="true"
@@ -165,7 +102,7 @@ const preventCloseWhilePending = usePreventCloseWhilePending(isPending)
           id="transaction-modal-title"
           class="text-lg font-bold md:text-xl"
         >
-          {{ transaction ? '明細を編集' : '明細を追加' }}
+          {{ isEditing ? '明細を編集' : '明細を追加' }}
         </h2>
         <button
           type="button"
@@ -300,18 +237,18 @@ const preventCloseWhilePending = usePreventCloseWhilePending(isPending)
         />
       </div>
       <p
-        v-if="isError"
+        v-if="errorKind"
         role="alert"
         class="alert alert-soft alert-error"
       >
-        <template v-if="isNotFound(error)">
+        <template v-if="errorKind === 'transactionDeleted'">
           この明細はすでに削除されています。
         </template>
-        <template v-else-if="isConflict(error)">
+        <template v-else-if="errorKind === 'categoryDeleted'">
           選んだカテゴリはすでに削除されています。
         </template>
         <template v-else>
-          {{ transaction ? '保存できませんでした。' : '登録できませんでした。' }}
+          {{ isEditing ? '保存できませんでした。' : '登録できませんでした。' }}
         </template>
       </p>
       <div class="mt-1 grid grid-cols-[1fr_2fr] gap-2.5 md:flex md:justify-end">
@@ -333,7 +270,7 @@ const preventCloseWhilePending = usePreventCloseWhilePending(isPending)
             v-if="isPending"
             class="loading loading-spinner"
           />
-          {{ transaction ? '保存' : '登録' }}
+          {{ isEditing ? '保存' : '登録' }}
         </button>
       </div>
     </form>
