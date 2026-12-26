@@ -1,47 +1,60 @@
 <script setup lang="ts">
-import { useMutation, useQueryClient } from '@tanstack/vue-query'
-import { until } from '@vueuse/core'
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, useTemplateRef } from 'vue'
 
-import { api, isNotFound, ResponseError } from '../api'
 import close18IconUrl from '../assets/icons/close-1.8.svg?no-inline'
 import pencilIconUrl from '../assets/icons/pencil.svg?no-inline'
 import plusIconUrl from '../assets/icons/plus.svg?no-inline'
 import trashIconUrl from '../assets/icons/trash.svg?no-inline'
-import { CATEGORIES_QUERY_KEY, useCategoriesQuery } from '../composables/useCategoriesQuery'
-import { usePreventCloseWhilePending } from '../composables/usePreventCloseWhilePending'
 import type { Category } from '../types'
 import CategoryForm from './CategoryForm.vue'
 import ModalDialog from './ModalDialog.vue'
 
-const emit = defineEmits<{ close: [] }>()
+export type CategoryAction = { action: 'add' } | { action: 'edit' | 'delete', category: Category }
+
+export type CategoriesModalErrorKind
+  = 'duplicateName' | 'categoryDeleted' | 'addFailed' | 'updateFailed' | 'deleteFailed'
+
+export type CategoriesModalFocusTarget
+  = { button: 'add' } | { button: 'edit', category: Category } | { button: 'deleteCancel' }
+
+const {
+  categories,
+  isCategoriesPending,
+  isCategoriesLoadingError,
+  isRequestPending,
+  isDeletePending,
+  errorKind,
+} = defineProps<{
+  categories: Category[] | undefined
+  isCategoriesPending: boolean
+  isCategoriesLoadingError: boolean
+  isRequestPending: boolean
+  isDeletePending: boolean
+  errorKind: CategoriesModalErrorKind | undefined
+}>()
+
+const selectedKind = defineModel<Category['kind']>('selectedKind', { required: true })
+const currentAction = defineModel<CategoryAction | undefined>('currentAction', { required: true })
+const categoryName = defineModel<string>('categoryName', { required: true })
+const categoryEmoji = defineModel<string | null>('categoryEmoji', { required: true })
+
+const emit = defineEmits<{
+  add: []
+  update: [category: Category]
+  delete: [category: Category]
+  cancel: [event: Event]
+  close: []
+}>()
 
 const dialog = useTemplateRef('dialog')
-
-// isLoadingError rather than isError, since isError also turns true when fetching the list again fails, and the
-// categories already listed and the open row would then be replaced with the error
-const {
-  data: categories,
-  isPending: isCategoriesPending,
-  isLoadingError: isCategoriesLoadingError,
-} = useCategoriesQuery()
 
 const kindChoices = [
   { value: 'expense', label: '支出' },
   { value: 'income', label: '収入' },
 ] as const
 
-const selectedKind = ref<Category['kind']>('expense')
 const categoriesOfSelectedKind = computed(() =>
-  (categories.value ?? []).filter(category => category.kind === selectedKind.value))
-
-const currentAction = ref<{ action: 'add' } | { action: 'edit' | 'delete', category: Category }>()
-const categoryName = ref('')
-const categoryEmoji = ref<string | null>(null)
-
-watch(selectedKind, () => {
-  currentAction.value = undefined
-})
+  (categories ?? []).filter(category => category.kind === selectedKind.value))
 
 const isEditing = (category: Category) =>
   currentAction.value?.action === 'edit' && currentAction.value.category.id === category.id
@@ -53,115 +66,38 @@ const editButtonId = (category: Category) => `category-${category.id}-edit-butto
 const deleteButtonId = (category: Category) => `category-${category.id}-delete-button`
 const deleteCancelButtonId = 'category-delete-cancel-button'
 
-// The confirmation replaces the trash button that opened it, so focus would otherwise fall to the body
+// Focuses the confirmation's cancel button, so that focus doesn't fall to the body when the confirmation replaces the
+// trash button that opened it
 const vFocus = { mounted: (element: HTMLElement) => element.focus() }
 
-const queryClient = useQueryClient()
-
-const { mutate: addCategory, isPending: isAddPending, error: addError, reset: resetAdd } = useMutation({
-  mutationFn: async (json: Omit<Category, 'id'>) => {
-    const res = await api.finances.categories.$post({ json })
-    if (!res.ok) {
-      throw new ResponseError(`/api/finances/categories failed: ${res.status}`, res.status)
-    }
-  },
-  onSuccess: async () => {
-    await queryClient.invalidateQueries({ queryKey: CATEGORIES_QUERY_KEY })
-    categoryName.value = ''
-    categoryEmoji.value = null
-  },
-})
-
-const { mutate: updateCategory, isPending: isUpdatePending, error: updateError, reset: resetUpdate } = useMutation({
-  mutationFn: async ({ category, json }: { category: Category, json: Pick<Category, 'name' | 'emoji'> }) => {
-    const res = await api.finances.categories[':id'].$put({ param: { id: String(category.id) }, json })
-    if (!res.ok) {
-      throw new ResponseError(`/api/finances/categories failed: ${res.status}`, res.status)
-    }
-  },
-  onSuccess: async (_, { category }) => {
-    await queryClient.invalidateQueries({ queryKey: CATEGORIES_QUERY_KEY })
-    endActionAndFocus(editButtonId(category))
-  },
-  onError: async (mutationError) => {
-    if (isNotFound(mutationError)) {
-      await queryClient.invalidateQueries({ queryKey: CATEGORIES_QUERY_KEY })
-      focusOnceSettled(addButtonId)
-    }
-  },
-})
-
-const { mutate: deleteCategory, isPending: isDeletePending, error: deleteError, reset: resetDelete } = useMutation({
-  mutationFn: async (category: Category) => {
-    const res = await api.finances.categories[':id'].$delete({ param: { id: String(category.id) } })
-    if (!res.ok) {
-      throw new ResponseError(`/api/finances/categories failed: ${res.status}`, res.status)
-    }
-  },
-  onSuccess: async () => {
-    // Fetches the transactions again as well, so that saving a transaction from an edit modal doesn't fail with a 409
-    // for the deleted category's ID, which the server has taken out of the transactions. Not awaited, since this modal
-    // doesn't show the transactions
-    queryClient.invalidateQueries({ queryKey: ['finances', 'transactions'] })
-    await queryClient.invalidateQueries({ queryKey: CATEGORIES_QUERY_KEY })
-    endActionAndFocus(addButtonId)
-  },
-  onError: () => {
-    focusOnceSettled(deleteCancelButtonId)
-  },
-})
-
-const isRequestPending = computed(() => isAddPending.value || isUpdatePending.value || isDeletePending.value)
-
-const preventCloseWhilePending = usePreventCloseWhilePending(isRequestPending)
-
-// Ending an action removes the button that had focus, and a pending request disables every button, so focus would
-// otherwise fall to the body. The mutations' callbacks run before isRequestPending turns false, while the target is
-// still disabled and cannot take focus, and the target may appear only in the render that follows
-const focusOnceSettled = async (id: string) => {
-  await until(isRequestPending).toBe(false)
-  await nextTick()
-  document.getElementById(id)?.focus()
-}
-
-const endActionAndFocus = (focusTargetId: string) => {
+// Focuses the button that started the action, so that focus doesn't fall to the body when cancelling removes the input
+// or the confirmation that had it. The button appears only in the render that follows
+const cancelActionAndFocus = async (focusTargetId: string) => {
   currentAction.value = undefined
-  focusOnceSettled(focusTargetId)
+  await nextTick()
+  document.getElementById(focusTargetId)?.focus()
 }
 
-// Prepares the inputs and the error for the action just started, so that the inputs of an edited category start with
-// its current name and emoji, and an error doesn't stay shown after its action ends or another action starts
-watch(currentAction, () => {
-  const editedCategory = currentAction.value?.action === 'edit' ? currentAction.value.category : undefined
-  categoryName.value = editedCategory?.name ?? ''
-  categoryEmoji.value = editedCategory?.emoji ?? null
-  resetAdd()
-  resetUpdate()
-  resetDelete()
-})
+const errorMessages: Record<CategoriesModalErrorKind, string> = {
+  duplicateName: '同じ名前のカテゴリがすでにあります。',
+  categoryDeleted: 'このカテゴリはすでに削除されています。',
+  addFailed: '追加できませんでした。',
+  updateFailed: '変更を保存できませんでした。',
+  deleteFailed: '削除できませんでした。',
+}
 
-// Resets the add and update mutations when categoryName changes, so that an error about the name last submitted
-// isn't shown below a different name typed since
-watch(categoryName, () => {
-  resetAdd()
-  resetUpdate()
-})
+const buttonIdOf = (target: CategoriesModalFocusTarget) => {
+  if (target.button === 'add') {
+    return addButtonId
+  }
+  if (target.button === 'edit') {
+    return editButtonId(target.category)
+  }
+  return deleteCancelButtonId
+}
 
-const errorMessage = computed(() => {
-  const error = addError.value ?? updateError.value ?? deleteError.value
-  if (!error) {
-    return undefined
-  }
-  if (error instanceof ResponseError && error.status === 409) {
-    return '同じ名前のカテゴリがすでにあります。'
-  }
-  if (isNotFound(error)) {
-    return 'このカテゴリはすでに削除されています。'
-  }
-  if (addError.value) {
-    return '追加できませんでした。'
-  }
-  return updateError.value ? '変更を保存できませんでした。' : '削除できませんでした。'
+defineExpose({
+  focusButton: (target: CategoriesModalFocusTarget) => document.getElementById(buttonIdOf(target))?.focus(),
 })
 </script>
 
@@ -169,7 +105,7 @@ const errorMessage = computed(() => {
   <ModalDialog
     ref="dialog"
     aria-labelledby="categories-modal-title"
-    @cancel="preventCloseWhilePending"
+    @cancel="emit('cancel', $event)"
     @close="emit('close')"
   >
     <div
@@ -268,8 +204,8 @@ const errorMessage = computed(() => {
               :input-label="`${category.name}の新しい名前`"
               submit-label="保存"
               :is-pending="isRequestPending"
-              @submit="updateCategory({ category, json: { name: categoryName, emoji: categoryEmoji } })"
-              @cancel="endActionAndFocus(editButtonId(category))"
+              @submit="emit('update', category)"
+              @cancel="cancelActionAndFocus(editButtonId(category))"
             />
             <template v-else-if="isConfirmingDelete(category)">
               <span class="min-w-0 grow text-sm leading-normal wrap-break-word">「{{ category.name }}」を削除しますか？</span>
@@ -279,7 +215,7 @@ const errorMessage = computed(() => {
                 type="button"
                 class="btn h-11 shrink-0 rounded-[10px] border-0 bg-transparent px-3 text-sm font-medium text-slate-600 shadow-none hover:bg-red-100"
                 :disabled="isRequestPending"
-                @click="endActionAndFocus(deleteButtonId(category))"
+                @click="cancelActionAndFocus(deleteButtonId(category))"
               >
                 キャンセル
               </button>
@@ -287,7 +223,7 @@ const errorMessage = computed(() => {
                 type="button"
                 class="btn mr-1.5 h-11 shrink-0 rounded-[10px] px-3.5 text-sm font-semibold shadow-none btn-error"
                 :disabled="isRequestPending"
-                @click="deleteCategory(category)"
+                @click="emit('delete', category)"
               >
                 <span
                   v-if="isDeletePending"
@@ -350,8 +286,8 @@ const errorMessage = computed(() => {
               input-label="新しいカテゴリの名前"
               submit-label="追加"
               :is-pending="isRequestPending"
-              @submit="addCategory({ name: categoryName, kind: selectedKind, emoji: categoryEmoji })"
-              @cancel="endActionAndFocus(addButtonId)"
+              @submit="emit('add')"
+              @cancel="cancelActionAndFocus(addButtonId)"
             />
           </li>
         </ul>
@@ -373,11 +309,11 @@ const errorMessage = computed(() => {
         </button>
       </div>
       <p
-        v-if="errorMessage"
+        v-if="errorKind"
         role="alert"
         class="alert alert-soft alert-error"
       >
-        {{ errorMessage }}
+        {{ errorMessages[errorKind] }}
       </p>
     </div>
   </ModalDialog>

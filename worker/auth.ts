@@ -5,6 +5,7 @@ import { sign } from 'hono/jwt'
 
 import { db } from './db'
 import { users } from './db/schema'
+import { loginErrorPath } from './loginError'
 import { isAllowedEmail, SESSION_COOKIE, SESSION_MAX_AGE } from './session'
 import type { AppEnv } from './types'
 
@@ -12,13 +13,13 @@ const auth = new Hono<AppEnv>()
   // The OAuth callback is a page the browser navigates to, so a bare 500 would leave the user stranded there
   .onError((e, c) => {
     console.error('Sign-in failed', e)
-    return c.redirect('/login?error=failed')
+    return c.redirect(loginErrorPath('failed'))
   })
   // Without this, cancelling on Google's consent screen would bounce straight back to Google,
   // because googleAuth starts a new flow whenever the callback has no code
   .get('/google', async (c, next) => {
     if (c.req.query('error')) {
-      return c.redirect('/login?error=cancelled')
+      return c.redirect(loginErrorPath('cancelled'))
     }
     await next()
   })
@@ -41,7 +42,7 @@ const auth = new Hono<AppEnv>()
       ) {
         // Otherwise an existing session survives, and the SPA sends the user home without showing the error
         deleteCookie(c, SESSION_COOKIE, { path: '/', secure: true })
-        return c.redirect('/login?error=forbidden')
+        return c.redirect(loginErrorPath('forbidden'))
       }
 
       const name = googleUser.name ?? ''

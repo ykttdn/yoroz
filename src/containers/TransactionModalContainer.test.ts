@@ -8,7 +8,7 @@ import { createQueryClient } from '../queryClient'
 import { getButtonByText, pressEscape } from '../test/helpers'
 import { readJsonBodies, recordSentRequests, server } from '../test/setup'
 import type { Category, Transaction } from '../types'
-import TransactionModal from './TransactionModal.vue'
+import TransactionModalContainer from './TransactionModalContainer.vue'
 
 const expenseCategory: Category = { id: 1, name: 'テスト支出カテゴリ', kind: 'expense', emoji: null }
 const incomeCategory: Category = { id: 2, name: 'テスト収入カテゴリ', kind: 'income', emoji: null }
@@ -30,21 +30,21 @@ const transactionToEditUrl = `/api/finances/transactions/${transactionToEdit.id}
 
 type TransactionBody = Omit<Transaction, 'id'>
 
-const chosenCategoryName = (wrapper: ReturnType<typeof mountTransactionModal>) =>
+const chosenCategoryName = (wrapper: ReturnType<typeof mountTransactionModalContainer>) =>
   wrapper.findAll('#transaction-category label')
     .find(label => label.get<HTMLInputElement>('input').element.checked)?.text()
 
-const listedCategoryNames = (wrapper: ReturnType<typeof mountTransactionModal>) =>
+const listedCategoryNames = (wrapper: ReturnType<typeof mountTransactionModalContainer>) =>
   wrapper.findAll('#transaction-category label').map(label => label.text())
 
-const mountTransactionModal = (props: { transaction?: Transaction } = {}, queryClient = createQueryClient()) =>
-  mount(TransactionModal, {
+const mountTransactionModalContainer = (props: { transaction?: Transaction } = {}, queryClient = createQueryClient()) =>
+  mount(TransactionModalContainer, {
     props,
     attachTo: document.body,
     global: { plugins: [[VueQueryPlugin, { queryClient }]] },
   })
 
-const fillForm = async (wrapper: ReturnType<typeof mountTransactionModal>) => {
+const fillForm = async (wrapper: ReturnType<typeof mountTransactionModalContainer>) => {
   await wrapper.get('input[value="income"]').setValue()
   await wrapper.get('#transaction-amount').setValue('1111')
   await wrapper.get('#transaction-occurred-at').setValue('2026-09-01T00:00')
@@ -63,7 +63,7 @@ const addedTransaction = { id: 1, ...filledFormBody }
 
 enableAutoUnmount(afterEach)
 
-describe('TransactionModal', () => {
+describe('TransactionModalContainer', () => {
   // 30 seconds into the first minute of September in Japan time, while it is still August in UTC
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] })
@@ -77,7 +77,7 @@ describe('TransactionModal', () => {
   describe('adding a transaction', () => {
     it('opens as an expense at the current minute in Japan time, without a category, amount or memo', () => {
       server.use(http.get(categoriesUrl, () => delay('infinite')))
-      const wrapper = mountTransactionModal()
+      const wrapper = mountTransactionModalContainer()
 
       expect(wrapper.get<HTMLDialogElement>('dialog').element.open).toBe(true)
       expect(wrapper.get<HTMLInputElement>('input[value="expense"]').element.checked).toBe(true)
@@ -89,7 +89,7 @@ describe('TransactionModal', () => {
 
     it('marks the chosen kind to take focus when the modal opens', () => {
       server.use(http.get(categoriesUrl, () => delay('infinite')))
-      const wrapper = mountTransactionModal()
+      const wrapper = mountTransactionModalContainer()
 
       expect(wrapper.findAll('[autofocus]').map(element => element.element))
         .toEqual([wrapper.get('input[value="expense"]').element])
@@ -101,7 +101,7 @@ describe('TransactionModal', () => {
         http.post(transactionsUrl, () => HttpResponse.json(addedTransaction, { status: 201 })),
       )
       const sentRequests = recordSentRequests()
-      const wrapper = mountTransactionModal()
+      const wrapper = mountTransactionModalContainer()
 
       await fillForm(wrapper)
       await wrapper.get('form').trigger('submit')
@@ -116,7 +116,7 @@ describe('TransactionModal', () => {
         http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
         http.post(transactionsUrl, () => new HttpResponse(null, { status: 500 })),
       )
-      const wrapper = mountTransactionModal()
+      const wrapper = mountTransactionModalContainer()
 
       await fillForm(wrapper)
       await wrapper.get('form').trigger('submit')
@@ -130,7 +130,7 @@ describe('TransactionModal', () => {
   describe('editing a transaction', () => {
     it('opens with the values of the transaction to edit, its time in Japan time', async () => {
       server.use(http.get(categoriesUrl, () => HttpResponse.json(listedCategories)))
-      const wrapper = mountTransactionModal({ transaction: transactionToEdit })
+      const wrapper = mountTransactionModalContainer({ transaction: transactionToEdit })
       await flushPromises()
 
       expect(wrapper.get('h2').text()).toBe('明細を編集')
@@ -147,7 +147,7 @@ describe('TransactionModal', () => {
         http.put(transactionToEditUrl, () => HttpResponse.json({ ...filledFormBody, id: transactionToEdit.id })),
       )
       const sentRequests = recordSentRequests()
-      const wrapper = mountTransactionModal({ transaction: transactionToEdit })
+      const wrapper = mountTransactionModalContainer({ transaction: transactionToEdit })
 
       await fillForm(wrapper)
       await wrapper.get('form').trigger('submit')
@@ -162,7 +162,7 @@ describe('TransactionModal', () => {
         http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
         http.put(transactionToEditUrl, () => new HttpResponse(null, { status: 500 })),
       )
-      const wrapper = mountTransactionModal({ transaction: transactionToEdit })
+      const wrapper = mountTransactionModalContainer({ transaction: transactionToEdit })
 
       await wrapper.get('form').trigger('submit')
 
@@ -175,7 +175,7 @@ describe('TransactionModal', () => {
         http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
         http.put(transactionToEditUrl, () => new HttpResponse(null, { status: 404 })),
       )
-      const wrapper = mountTransactionModal({ transaction: transactionToEdit })
+      const wrapper = mountTransactionModalContainer({ transaction: transactionToEdit })
 
       await wrapper.get('form').trigger('submit')
 
@@ -188,7 +188,7 @@ describe('TransactionModal', () => {
   describe('choosing a category', () => {
     it('offers no category and only the categories of the chosen kind', async () => {
       server.use(http.get(categoriesUrl, () => HttpResponse.json(listedCategories)))
-      const wrapper = mountTransactionModal()
+      const wrapper = mountTransactionModalContainer()
       await flushPromises()
 
       expect(listedCategoryNames(wrapper)).toEqual(['未分類', 'テスト支出カテゴリ'])
@@ -201,7 +201,7 @@ describe('TransactionModal', () => {
     it('shows the emoji of a category that has one before its name in its chip', async () => {
       const categoryWithEmoji: Category = { id: 3, name: 'テスト絵文字カテゴリ', kind: 'expense', emoji: '🧪' }
       server.use(http.get(categoriesUrl, () => HttpResponse.json([categoryWithEmoji])))
-      const wrapper = mountTransactionModal()
+      const wrapper = mountTransactionModalContainer()
       await flushPromises()
 
       expect(wrapper.findAll('#transaction-category label').map(label => label.text()))
@@ -214,7 +214,7 @@ describe('TransactionModal', () => {
         http.post(transactionsUrl, () => HttpResponse.json(addedTransaction, { status: 201 })),
       )
       const sentRequests = recordSentRequests()
-      const wrapper = mountTransactionModal()
+      const wrapper = mountTransactionModalContainer()
 
       await fillForm(wrapper)
       await flushPromises()
@@ -228,7 +228,7 @@ describe('TransactionModal', () => {
 
     it('shows the category of the transaction to edit as loading until the categories arrive', () => {
       server.use(http.get(categoriesUrl, () => delay('infinite')))
-      const wrapper = mountTransactionModal({ transaction: transactionToEdit })
+      const wrapper = mountTransactionModalContainer({ transaction: transactionToEdit })
 
       expect(chosenCategoryName(wrapper)).toBe('読み込み中…')
     })
@@ -239,7 +239,7 @@ describe('TransactionModal', () => {
         http.put(transactionToEditUrl, () => HttpResponse.json(transactionToEdit)),
       )
       const sentRequests = recordSentRequests()
-      const wrapper = mountTransactionModal({ transaction: transactionToEdit })
+      const wrapper = mountTransactionModalContainer({ transaction: transactionToEdit })
       await flushPromises()
 
       expect(chosenCategoryName(wrapper)).toBe('選択中のカテゴリ')
@@ -254,7 +254,7 @@ describe('TransactionModal', () => {
 
     it('takes the transaction out of its category when the kind is changed', async () => {
       server.use(http.get(categoriesUrl, () => HttpResponse.json(listedCategories)))
-      const wrapper = mountTransactionModal({ transaction: transactionToEdit })
+      const wrapper = mountTransactionModalContainer({ transaction: transactionToEdit })
       await flushPromises()
 
       await wrapper.get('input[value="income"]').setValue()
@@ -264,7 +264,7 @@ describe('TransactionModal', () => {
 
     it('brings back the category last chosen under a kind when the kind is changed back', async () => {
       server.use(http.get(categoriesUrl, () => HttpResponse.json(listedCategories)))
-      const wrapper = mountTransactionModal({ transaction: transactionToEdit })
+      const wrapper = mountTransactionModalContainer({ transaction: transactionToEdit })
       await flushPromises()
 
       await wrapper.get('input[value="income"]').setValue()
@@ -286,7 +286,7 @@ describe('TransactionModal', () => {
         http.put(transactionToEditUrl, () => HttpResponse.json(transactionToEdit)),
       )
       const sentRequests = recordSentRequests()
-      const wrapper = mountTransactionModal({ transaction: transactionToEdit })
+      const wrapper = mountTransactionModalContainer({ transaction: transactionToEdit })
 
       await wrapper.get('form').trigger('submit')
 
@@ -310,7 +310,7 @@ describe('TransactionModal', () => {
       const queryClient = createQueryClient()
       const transactionsQueryKey = ['finances', 'transactions', '2026-10']
       queryClient.setQueryData(transactionsQueryKey, [transactionToEdit])
-      const wrapper = mountTransactionModal({ transaction: transactionToEdit }, queryClient)
+      const wrapper = mountTransactionModalContainer({ transaction: transactionToEdit }, queryClient)
 
       await wrapper.get('form').trigger('submit')
 
@@ -320,7 +320,7 @@ describe('TransactionModal', () => {
 
   it('marks a memo longer than the limit invalid', async () => {
     server.use(http.get(categoriesUrl, () => delay('infinite')))
-    const wrapper = mountTransactionModal()
+    const wrapper = mountTransactionModalContainer()
 
     await wrapper.get('#transaction-memo').setValue('x'.repeat(MAX_MEMO_LENGTH + 1))
 
@@ -333,7 +333,7 @@ describe('TransactionModal', () => {
       http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
       http.put(transactionToEditUrl, () => new HttpResponse(null, { status: 500 })),
     )
-    const wrapper = mountTransactionModal({ transaction: transactionToEdit })
+    const wrapper = mountTransactionModalContainer({ transaction: transactionToEdit })
 
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur()
@@ -348,7 +348,7 @@ describe('TransactionModal', () => {
       http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
       http.put(transactionToEditUrl, () => new HttpResponse(null, { status: 500 })),
     )
-    const wrapper = mountTransactionModal({ transaction: transactionToEdit })
+    const wrapper = mountTransactionModalContainer({ transaction: transactionToEdit })
 
     wrapper.get<HTMLInputElement>('#transaction-amount').element.focus()
     await wrapper.get('form').trigger('submit')
@@ -364,7 +364,7 @@ describe('TransactionModal', () => {
         http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
         http.post(transactionsUrl, () => delay('infinite')),
       )
-      const wrapper = mountTransactionModal()
+      const wrapper = mountTransactionModalContainer()
 
       await fillForm(wrapper)
       await wrapper.get('form').trigger('submit')
@@ -380,7 +380,7 @@ describe('TransactionModal', () => {
         http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
         http.post(transactionsUrl, () => delay('infinite')),
       )
-      const wrapper = mountTransactionModal()
+      const wrapper = mountTransactionModalContainer()
 
       await fillForm(wrapper)
       await wrapper.get('form').trigger('submit')
@@ -392,7 +392,7 @@ describe('TransactionModal', () => {
 
   it('lets Escape close the modal when no request is pending', () => {
     server.use(http.get(categoriesUrl, () => delay('infinite')))
-    const wrapper = mountTransactionModal()
+    const wrapper = mountTransactionModalContainer()
 
     expect(pressEscape(wrapper.get('dialog').element)).toEqual({ keydownPrevented: false, cancelPrevented: false })
   })
@@ -400,7 +400,7 @@ describe('TransactionModal', () => {
   it('closes without saving anything when cancelled', async () => {
     server.use(http.get(categoriesUrl, () => delay('infinite')))
     const sentRequests = recordSentRequests()
-    const wrapper = mountTransactionModal()
+    const wrapper = mountTransactionModalContainer()
 
     await fillForm(wrapper)
     await getButtonByText(wrapper, 'キャンセル').trigger('click')
@@ -414,7 +414,7 @@ describe('TransactionModal', () => {
   it('closes without saving anything when the close button is pressed', async () => {
     server.use(http.get(categoriesUrl, () => delay('infinite')))
     const sentRequests = recordSentRequests()
-    const wrapper = mountTransactionModal()
+    const wrapper = mountTransactionModalContainer()
 
     await fillForm(wrapper)
     await wrapper.get('button[aria-label="閉じる"]').trigger('click')

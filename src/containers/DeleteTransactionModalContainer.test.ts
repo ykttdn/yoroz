@@ -7,7 +7,7 @@ import { createQueryClient } from '../queryClient'
 import { getButtonByText, pressEscape } from '../test/helpers'
 import { recordSentRequests, server } from '../test/setup'
 import type { Transaction } from '../types'
-import DeleteTransactionModal from './DeleteTransactionModal.vue'
+import DeleteTransactionModalContainer from './DeleteTransactionModalContainer.vue'
 
 const transactionToDelete: Transaction = {
   id: 9,
@@ -20,8 +20,8 @@ const transactionToDelete: Transaction = {
 
 const transactionToDeleteUrl = `/api/finances/transactions/${transactionToDelete.id}`
 
-const mountDeleteTransactionModal = () =>
-  mount(DeleteTransactionModal, {
+const mountDeleteTransactionModalContainer = () =>
+  mount(DeleteTransactionModalContainer, {
     props: { transaction: transactionToDelete },
     attachTo: document.body,
     global: { plugins: [[VueQueryPlugin, { queryClient: createQueryClient() }]] },
@@ -29,11 +29,11 @@ const mountDeleteTransactionModal = () =>
 
 enableAutoUnmount(afterEach)
 
-describe('DeleteTransactionModal', () => {
+describe('DeleteTransactionModalContainer', () => {
   it('deletes the transaction and closes', async () => {
     server.use(http.delete(transactionToDeleteUrl, () => new HttpResponse(null, { status: 204 })))
     const sentRequests = recordSentRequests()
-    const wrapper = mountDeleteTransactionModal()
+    const wrapper = mountDeleteTransactionModalContainer()
 
     await getButtonByText(wrapper, '削除').trigger('click')
 
@@ -44,7 +44,7 @@ describe('DeleteTransactionModal', () => {
 
   it('stays open with an error and focuses the cancel button when the transaction cannot be deleted', async () => {
     server.use(http.delete(transactionToDeleteUrl, () => new HttpResponse(null, { status: 500 })))
-    const wrapper = mountDeleteTransactionModal()
+    const wrapper = mountDeleteTransactionModalContainer()
 
     await getButtonByText(wrapper, '削除').trigger('click')
 
@@ -55,7 +55,7 @@ describe('DeleteTransactionModal', () => {
 
   it('keeps Escape from closing the modal while the request is pending', async () => {
     server.use(http.delete(transactionToDeleteUrl, () => delay('infinite')))
-    const wrapper = mountDeleteTransactionModal()
+    const wrapper = mountDeleteTransactionModalContainer()
 
     await getButtonByText(wrapper, '削除').trigger('click')
     await flushPromises()
@@ -65,7 +65,7 @@ describe('DeleteTransactionModal', () => {
 
   it('closes without sending anything when cancelled', async () => {
     const sentRequests = recordSentRequests()
-    const wrapper = mountDeleteTransactionModal()
+    const wrapper = mountDeleteTransactionModalContainer()
 
     await getButtonByText(wrapper, 'キャンセル').trigger('click')
     await flushPromises()
