@@ -7,4 +7,6 @@ export const currentUser = ref<User | null>(null)
 
 // 'expired' once the Worker rejects the session, 'switched' once another account has signed in elsewhere and the
 // page's requests would act as that account
-export const sessionEnded = ref<'expired' | 'switched' | null>(null)
+export type SessionEndReason = 'expired' | 'switched'
+
+export const sessionEnded = ref<SessionEndReason | null>(null)

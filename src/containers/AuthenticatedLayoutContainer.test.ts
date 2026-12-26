@@ -5,20 +5,23 @@ import { nextTick } from 'vue'
 
 import { currentUser, sessionEnded } from '../session'
 import { recordSentRequests, server } from '../test/setup'
-import AuthenticatedLayout from './AuthenticatedLayout.vue'
+import AuthenticatedLayoutContainer from './AuthenticatedLayoutContainer.vue'
 
 const alice = { id: 1, email: 'alice@example.com', name: 'Alice' }
 const renamedAlice = { ...alice, name: 'テスト変更後ユーザー名' }
 
 // Attached to the document, since showModal() throws for a dialog that is not connected
-const mountLayout = () =>
-  mount(AuthenticatedLayout, { attachTo: document.body, global: { stubs: { RouterLink: true, RouterView: true } } })
+const mountLayoutContainer = () =>
+  mount(AuthenticatedLayoutContainer, {
+    attachTo: document.body,
+    global: { stubs: { RouterLink: true, RouterView: true } },
+  })
 
 // Unmounts the layout after each test so that its visibilitychange listener on the document doesn't send a request
 // during a later test. Clearing the body in afterEach removes only the DOM and leaves the layout mounted
 enableAutoUnmount(afterEach)
 
-describe('AuthenticatedLayout', () => {
+describe('AuthenticatedLayoutContainer', () => {
   beforeEach(() => {
     currentUser.value = alice
   })
@@ -32,7 +35,7 @@ describe('AuthenticatedLayout', () => {
 
   it('shows the new name when the same account comes back with one', async () => {
     server.use(http.get('/api/me', () => HttpResponse.json(renamedAlice)))
-    const wrapper = mountLayout()
+    const wrapper = mountLayoutContainer()
 
     document.dispatchEvent(new Event('visibilitychange'))
     await flushPromises()
@@ -47,7 +50,7 @@ describe('AuthenticatedLayout', () => {
   it('ignores a check that cannot reach the server', async () => {
     server.use(http.get('/api/me', () => HttpResponse.error()))
     const sentRequests = recordSentRequests()
-    mountLayout()
+    mountLayoutContainer()
 
     document.dispatchEvent(new Event('visibilitychange'))
     await flushPromises()
@@ -59,7 +62,7 @@ describe('AuthenticatedLayout', () => {
   it('does not check the session when the tab is hidden', async () => {
     server.use(http.get('/api/me', () => HttpResponse.json(renamedAlice)))
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
-    mountLayout()
+    mountLayoutContainer()
 
     document.dispatchEvent(new Event('visibilitychange'))
     await flushPromises()
@@ -70,7 +73,7 @@ describe('AuthenticatedLayout', () => {
   it('does not check the session again once it has ended', async () => {
     server.use(http.get('/api/me', () => HttpResponse.json(renamedAlice)))
     sessionEnded.value = 'expired'
-    mountLayout()
+    mountLayoutContainer()
 
     document.dispatchEvent(new Event('visibilitychange'))
     await flushPromises()
@@ -80,7 +83,7 @@ describe('AuthenticatedLayout', () => {
 
   it('stops checking the session once unmounted', async () => {
     server.use(http.get('/api/me', () => HttpResponse.json(renamedAlice)))
-    mountLayout().unmount()
+    mountLayoutContainer().unmount()
 
     document.dispatchEvent(new Event('visibilitychange'))
     await flushPromises()
@@ -89,13 +92,13 @@ describe('AuthenticatedLayout', () => {
   })
 
   it('shows no modal while the session is alive', () => {
-    const wrapper = mountLayout()
+    const wrapper = mountLayoutContainer()
 
     expect(wrapper.find('dialog').exists()).toBe(false)
   })
 
   it('opens a modal linking to the login when the session expires', async () => {
-    const wrapper = mountLayout()
+    const wrapper = mountLayoutContainer()
 
     sessionEnded.value = 'expired'
     await nextTick()
@@ -108,7 +111,7 @@ describe('AuthenticatedLayout', () => {
 
   it('opens a modal asking for a reload when another account has signed in', async () => {
     const reload = vi.spyOn(location, 'reload').mockImplementation(() => {})
-    const wrapper = mountLayout()
+    const wrapper = mountLayoutContainer()
 
     sessionEnded.value = 'switched'
     await nextTick()
@@ -121,7 +124,7 @@ describe('AuthenticatedLayout', () => {
   })
 
   it('keeps the modal open on Escape', async () => {
-    const wrapper = mountLayout()
+    const wrapper = mountLayoutContainer()
     sessionEnded.value = 'expired'
     await nextTick()
 
@@ -133,7 +136,7 @@ describe('AuthenticatedLayout', () => {
   })
 
   it('reopens the modal when the browser closes it anyway', async () => {
-    const wrapper = mountLayout()
+    const wrapper = mountLayoutContainer()
     sessionEnded.value = 'expired'
     await nextTick()
 

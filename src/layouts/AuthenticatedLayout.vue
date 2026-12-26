@@ -1,31 +1,13 @@
 <script setup lang="ts">
-import { useEventListener } from '@vueuse/core'
 import { useTemplateRef, watch } from 'vue'
 
 import userIconUrl from '../assets/icons/user.svg?no-inline'
-import { fetchUser } from '../auth'
-import { currentUser, sessionEnded } from '../session'
+import type { SessionEndReason } from '../session'
+import type { User } from '../types'
 
-// Views that make no API calls would otherwise never notice a session that ended while the tab was in the background
-const checkSessionOnTabShown = async () => {
-  if (document.visibilityState !== 'visible' || sessionEnded.value) {
-    return
-  }
-  try {
-    // null means a 401, which the API client has already reported as an expired session
-    const user = await fetchUser()
-    if (user) {
-      // Signing in again elsewhere refreshes the name and email in the session, so the header follows them here
-      currentUser.value = user
-    }
-  } catch {
-    // Without this, a check made offline or answered with an error would be logged as an uncaught error on every tab
-    // switch. A failed check says nothing about the session, so ending it here would show the modal whenever the
-    // network drops
-  }
-}
+const { user, sessionEnded } = defineProps<{ user: User | null, sessionEnded: SessionEndReason | null }>()
 
-useEventListener(document, 'visibilitychange', checkSessionOnTabShown)
+const emit = defineEmits<{ reload: [] }>()
 
 const sessionEndedDialog = useTemplateRef('sessionEndedDialog')
 
@@ -51,8 +33,6 @@ const sessionEndedMessages = {
   },
 } as const
 
-const reload = () => location.reload()
-
 const mainNavLinks = [
   { routeName: 'home', label: 'ホーム' },
   { routeName: 'finances', label: '家計簿' },
@@ -61,7 +41,7 @@ const mainNavLinks = [
 
 <template>
   <header
-    v-if="currentUser"
+    v-if="user"
     class="bg-white md:border-b md:border-slate-200"
   >
     <div
@@ -109,7 +89,7 @@ const mainNavLinks = [
       class="menu dropdown dropdown-end w-52 rounded-box border border-slate-200 bg-base-100 shadow-lg shadow-slate-900/20 [position-anchor:--user-menu]"
     >
       <li class="menu-title text-base-content">
-        {{ currentUser.name || currentUser.email }}
+        {{ user.name || user.email }}
       </li>
       <li>
         <!-- menu styles only an item's direct child, so the button is that child and reaches the form outside via the
@@ -162,7 +142,7 @@ const mainNavLinks = [
           v-if="sessionEnded === 'switched'"
           type="button"
           class="btn h-13 rounded-[14px] text-base shadow-none btn-primary md:h-11 md:min-w-30 md:rounded-xl md:px-6 md:text-[15px]"
-          @click="reload"
+          @click="emit('reload')"
         >
           再読み込み
         </button>

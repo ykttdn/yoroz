@@ -1,7 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
 import { getCachedOrFetchUser } from './auth'
-import AuthenticatedLayout from './layouts/AuthenticatedLayout.vue'
+import AuthenticatedLayoutContainer from './containers/AuthenticatedLayoutContainer.vue'
 import type { User } from './types'
 import FinancesView from './views/FinancesView.vue'
 import HomeView from './views/HomeView.vue'
@@ -12,7 +12,7 @@ const router = createRouter({
   routes: [
     {
       path: '/',
-      component: AuthenticatedLayout,
+      component: AuthenticatedLayoutContainer,
       meta: { requiresAuth: true },
       children: [
         { path: '', name: 'home', component: HomeView },
