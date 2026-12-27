@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm'
 import { check, foreignKey, index, integer, sqliteTable, text, unique } from 'drizzle-orm/sqlite-core'
 
 export const users = sqliteTable('users', {
-  id: integer().primaryKey(),
+  id: integer().primaryKey({ autoIncrement: true }),
   googleSub: text('google_sub').notNull().unique(),
   email: text().notNull(),
   name: text().notNull(),
@@ -16,7 +16,7 @@ export const users = sqliteTable('users', {
 })
 
 export const categories = sqliteTable('categories', {
-  id: integer().primaryKey(),
+  id: integer().primaryKey({ autoIncrement: true }),
   userId: integer('user_id').notNull().references(() => users.id),
   name: text().notNull(),
   kind: text({ enum: ['expense', 'income'] }).notNull(),
@@ -28,7 +28,7 @@ export const categories = sqliteTable('categories', {
 ])
 
 export const transactions = sqliteTable('transactions', {
-  id: integer().primaryKey(),
+  id: integer().primaryKey({ autoIncrement: true }),
   userId: integer('user_id').notNull().references(() => users.id),
   occurredAt: integer('occurred_at', { mode: 'timestamp_ms' }).notNull(),
   kind: text({ enum: ['expense', 'income'] }).notNull(),
