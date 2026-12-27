@@ -328,38 +328,8 @@ describe('TransactionModalContainer', () => {
       .toBe(`${MAX_MEMO_LENGTH}文字以内で入力してください`)
   })
 
-  it('focuses the submit button when saving fails after focus fell to the body', async () => {
-    server.use(
-      http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
-      http.put(transactionToEditUrl, () => new HttpResponse(null, { status: 500 })),
-    )
-    const wrapper = mountTransactionModalContainer({ transaction: transactionToEdit })
-
-    if (document.activeElement instanceof HTMLElement) {
-      document.activeElement.blur()
-    }
-    await wrapper.get('form').trigger('submit')
-
-    await vi.waitFor(() => expect(document.activeElement).toBe(getButtonByText(wrapper, '保存').element))
-  })
-
-  it('keeps focus in the input the form was submitted from when saving fails', async () => {
-    server.use(
-      http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
-      http.put(transactionToEditUrl, () => new HttpResponse(null, { status: 500 })),
-    )
-    const wrapper = mountTransactionModalContainer({ transaction: transactionToEdit })
-
-    wrapper.get<HTMLInputElement>('#transaction-amount').element.focus()
-    await wrapper.get('form').trigger('submit')
-    // Waits for the error rather than the focus, which is in the input before the response arrives
-    await vi.waitFor(() => expect(wrapper.get('[role="alert"]').text()).toBe('保存できませんでした。'))
-
-    expect(document.activeElement).toBe(wrapper.get('#transaction-amount').element)
-  })
-
   describe('while the request is pending', () => {
-    it('disables the submit, cancel and close buttons', async () => {
+    it('disables the cancel and close buttons, and marks the submit button disabled without losing focus', async () => {
       server.use(
         http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
         http.post(transactionsUrl, () => delay('infinite')),
@@ -367,12 +337,32 @@ describe('TransactionModalContainer', () => {
       const wrapper = mountTransactionModalContainer()
 
       await fillForm(wrapper)
+      const submitButton = getButtonByText(wrapper, '登録')
+      submitButton.element.focus()
       await wrapper.get('form').trigger('submit')
       await flushPromises()
 
-      expect(getButtonByText(wrapper, '登録').attributes()).toHaveProperty('disabled')
+      expect(submitButton.attributes('aria-disabled')).toBe('true')
+      expect(document.activeElement).toBe(submitButton.element)
       expect(getButtonByText(wrapper, 'キャンセル').attributes()).toHaveProperty('disabled')
       expect(wrapper.get('button[aria-label="閉じる"]').attributes()).toHaveProperty('disabled')
+    })
+
+    it('sends no second request when the form is submitted again', async () => {
+      server.use(
+        http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
+        http.post(transactionsUrl, () => delay('infinite')),
+      )
+      const sentRequests = recordSentRequests()
+      const wrapper = mountTransactionModalContainer()
+
+      await fillForm(wrapper)
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+
+      expect(sentRequests.filter(request => request.method === 'POST')).toHaveLength(1)
     })
 
     it('keeps Escape from closing the modal', async () => {

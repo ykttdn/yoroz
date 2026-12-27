@@ -36,8 +36,6 @@ const emit = defineEmits<{ submit: [], cancel: [event: Event], close: [] }>()
 
 const dialog = useTemplateRef('dialog')
 
-const form = useTemplateRef('form')
-
 const kindChoices = [
   { value: 'expense', label: '支出' },
   { value: 'income', label: '収入' },
@@ -72,13 +70,7 @@ watch(memo, () => {
   )
 })
 
-const submitButton = useTemplateRef('submitButton')
-
-defineExpose({
-  close: () => dialog.value?.close(),
-  focusSubmitButton: () => submitButton.value?.focus(),
-  containsFocus: () => form.value?.contains(document.activeElement) ?? false,
-})
+defineExpose({ close: () => dialog.value?.close() })
 </script>
 
 <template>
@@ -89,7 +81,6 @@ defineExpose({
     @close="emit('close')"
   >
     <form
-      ref="form"
       class="modal-box flex flex-col gap-5 rounded-t-3xl px-5 pt-2 pb-7 shadow-xl shadow-slate-900/20 md:max-w-130 md:rounded-[20px] md:px-7 md:pt-6"
       @submit.prevent="emit('submit')"
     >
@@ -261,10 +252,9 @@ defineExpose({
           キャンセル
         </button>
         <button
-          ref="submitButton"
           type="submit"
           class="btn h-13 rounded-[14px] text-base shadow-none btn-primary md:h-11 md:min-w-30 md:rounded-xl md:px-6 md:text-[15px]"
-          :disabled="isPending"
+          :aria-disabled="isPending"
         >
           <span
             v-if="isPending"

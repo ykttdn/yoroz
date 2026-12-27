@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { useMutation, useQueryClient } from '@tanstack/vue-query'
-import { until } from '@vueuse/core'
-import { nextTick, useTemplateRef } from 'vue'
+import { useTemplateRef } from 'vue'
 
 import { api, ResponseError } from '../api'
 import DeleteTransactionModal from '../components/DeleteTransactionModal.vue'
@@ -29,18 +28,7 @@ const { mutate, isPending, isError } = useMutation({
     await queryClient.invalidateQueries({ queryKey: ['finances', 'transactions'] })
     modal.value?.close()
   },
-  onError: () => {
-    focusCancelButtonOnceSettled()
-  },
 })
-
-// Disabling the delete button while pending leaves focus on the body. onError runs before isPending turns false,
-// while the cancel button is still disabled, and the button takes focus only once the render that follows enables it
-const focusCancelButtonOnceSettled = async () => {
-  await until(isPending).toBe(false)
-  await nextTick()
-  modal.value?.focusCancelButton()
-}
 
 const preventCloseWhilePending = usePreventCloseWhilePending(isPending)
 </script>
@@ -51,7 +39,7 @@ const preventCloseWhilePending = usePreventCloseWhilePending(isPending)
     :transaction="transaction"
     :is-pending="isPending"
     :is-error="isError"
-    @confirm="mutate()"
+    @confirm="!isPending && mutate()"
     @cancel="preventCloseWhilePending"
     @close="emit('close')"
   />

@@ -14,8 +14,7 @@ export type CategoryAction = { action: 'add' } | { action: 'edit' | 'delete', ca
 export type CategoriesModalErrorKind
   = 'duplicateName' | 'categoryDeleted' | 'addFailed' | 'updateFailed' | 'deleteFailed'
 
-export type CategoriesModalFocusTarget
-  = { button: 'add' } | { button: 'edit', category: Category } | { button: 'deleteCancel' }
+export type CategoriesModalFocusTarget = { button: 'add' } | { button: 'edit', category: Category }
 
 const {
   categories,
@@ -64,7 +63,6 @@ const isConfirmingDelete = (category: Category) =>
 const addButtonId = 'category-add-button'
 const editButtonId = (category: Category) => `category-${category.id}-edit-button`
 const deleteButtonId = (category: Category) => `category-${category.id}-delete-button`
-const deleteCancelButtonId = 'category-delete-cancel-button'
 
 // Focuses the confirmation's cancel button, so that focus doesn't fall to the body when the confirmation replaces the
 // trash button that opened it
@@ -86,18 +84,11 @@ const errorMessages: Record<CategoriesModalErrorKind, string> = {
   deleteFailed: '削除できませんでした。',
 }
 
-const buttonIdOf = (target: CategoriesModalFocusTarget) => {
-  if (target.button === 'add') {
-    return addButtonId
-  }
-  if (target.button === 'edit') {
-    return editButtonId(target.category)
-  }
-  return deleteCancelButtonId
-}
-
 defineExpose({
-  focusButton: (target: CategoriesModalFocusTarget) => document.getElementById(buttonIdOf(target))?.focus(),
+  focusButton: (target: CategoriesModalFocusTarget) => {
+    const buttonId = target.button === 'add' ? addButtonId : editButtonId(target.category)
+    document.getElementById(buttonId)?.focus()
+  },
 })
 </script>
 
@@ -210,7 +201,6 @@ defineExpose({
             <template v-else-if="isConfirmingDelete(category)">
               <span class="min-w-0 grow text-sm leading-normal wrap-break-word">「{{ category.name }}」を削除しますか？</span>
               <button
-                :id="deleteCancelButtonId"
                 v-focus
                 type="button"
                 class="btn h-11 shrink-0 rounded-[10px] border-0 bg-transparent px-3 text-sm font-medium text-slate-600 shadow-none hover:bg-red-100"
@@ -222,7 +212,7 @@ defineExpose({
               <button
                 type="button"
                 class="btn mr-1.5 h-11 shrink-0 rounded-[10px] px-3.5 text-sm font-semibold shadow-none btn-error"
-                :disabled="isRequestPending"
+                :aria-disabled="isRequestPending"
                 @click="emit('delete', category)"
               >
                 <span

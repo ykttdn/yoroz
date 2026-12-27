@@ -68,7 +68,7 @@ watch(name, () => {
       type="submit"
       class="btn size-11 shrink-0 rounded-xl p-0 shadow-none btn-primary"
       :aria-label="submitLabel"
-      :disabled="isPending"
+      :aria-disabled="isPending"
     >
       <span
         v-if="isPending"

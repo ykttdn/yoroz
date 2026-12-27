@@ -1,7 +1,7 @@
 import type { DOMWrapper } from '@vue/test-utils'
 
 // happy-dom does not close a dialog on Escape, so whether the events that would close it were prevented is checked
-// instead. The keydown starts at the body, where focus goes once the modal's buttons are disabled
+// instead. The keydown is sent to the body to cover Escape pressed while focus is outside the dialog
 export const pressEscape = (dialog: Element) => {
   const keydown = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
   const cancel = new Event('cancel', { cancelable: true })
