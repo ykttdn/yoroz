@@ -1,5 +1,9 @@
 # CLAUDE.md
 
+## 動作確認
+
+- コードを変更し終えたら verify スキルで確かめる。
+
 ## スタイル
 
 - Tailwind の自作クラスを作らない。見た目は、使う場所の `class` に Tailwind と daisyUI のクラスで書く。
