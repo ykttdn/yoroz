@@ -68,7 +68,7 @@ describe('/api', () => {
         { headers: { [EXPECTED_USER_HEADER]: '1' } },
       )
 
-      expect(res.status).toBe(409)
+      expect(res.status).toBe(412)
       expect(await res.json()).toEqual({ error: ANOTHER_USER_ERROR })
     })
 
