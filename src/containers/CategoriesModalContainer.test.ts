@@ -225,6 +225,24 @@ describe('CategoriesModalContainer', () => {
       expect(wrapper.get('[role="alert"]').text()).toBe('追加できませんでした。')
     })
 
+    it('sends no second request when the form is submitted again while adding is pending', async () => {
+      server.use(
+        http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
+        http.post(categoriesUrl, () => delay('infinite')),
+      )
+      const sentRequests = recordSentRequests()
+      const wrapper = await mountCategoriesModalContainer()
+
+      await getButtonByText(wrapper, 'カテゴリを追加').trigger('click')
+      await wrapper.get('[aria-label="新しいカテゴリの名前"]').setValue('テスト追加カテゴリ')
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+
+      expect(sentRequests.filter(request => request.method === 'POST')).toHaveLength(1)
+    })
+
     it('hides the input and focuses the add button once adding is cancelled', async () => {
       server.use(http.get(categoriesUrl, () => HttpResponse.json(listedCategories)))
       const wrapper = await mountCategoriesModalContainer()
@@ -368,6 +386,23 @@ describe('CategoriesModalContainer', () => {
       expect(wrapper.get('[role="alert"]').text()).toBe('変更を保存できませんでした。')
     })
 
+    it('sends no second request when the form is submitted again while renaming is pending', async () => {
+      server.use(
+        http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
+        http.put(expenseCategory1Url, () => delay('infinite')),
+      )
+      const sentRequests = recordSentRequests()
+      const wrapper = await mountCategoriesModalContainer()
+
+      await wrapper.get('[aria-label="テスト支出カテゴリ1の名前を変更"]').trigger('click')
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+
+      expect(sentRequests.filter(request => request.method === 'PUT')).toHaveLength(1)
+    })
+
     it('puts the row back and focuses its pen button once renaming is cancelled', async () => {
       server.use(http.get(categoriesUrl, () => HttpResponse.json(listedCategories)))
       const sentRequests = recordSentRequests()
@@ -431,7 +466,7 @@ describe('CategoriesModalContainer', () => {
       expect(queryClient.getQueryState(transactionsQueryKey)?.isInvalidated).toBe(true)
     })
 
-    it('keeps the confirmation with its cancel button focused when the category cannot be deleted', async () => {
+    it('keeps the confirmation with its delete button focused when the category cannot be deleted', async () => {
       server.use(
         http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
         http.delete(expenseCategory1Url, () => new HttpResponse(null, { status: 500 })),
@@ -439,12 +474,30 @@ describe('CategoriesModalContainer', () => {
       const wrapper = await mountCategoriesModalContainer()
 
       await wrapper.get('[aria-label="テスト支出カテゴリ1を削除"]').trigger('click')
+      getButtonByText(wrapper, '削除').element.focus()
       await getButtonByText(wrapper, '削除').trigger('click')
       await flushPromises()
 
       expect(wrapper.get('[role="alert"]').text()).toBe('削除できませんでした。')
       expect(wrapper.text()).toContain('「テスト支出カテゴリ1」を削除しますか？')
-      expect(document.activeElement).toBe(getButtonByText(wrapper, 'キャンセル').element)
+      expect(document.activeElement).toBe(getButtonByText(wrapper, '削除').element)
+    })
+
+    it('sends no second request when the delete button is pressed again while deleting is pending', async () => {
+      server.use(
+        http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
+        http.delete(expenseCategory1Url, () => delay('infinite')),
+      )
+      const sentRequests = recordSentRequests()
+      const wrapper = await mountCategoriesModalContainer()
+
+      await wrapper.get('[aria-label="テスト支出カテゴリ1を削除"]').trigger('click')
+      await getButtonByText(wrapper, '削除').trigger('click')
+      await flushPromises()
+      await getButtonByText(wrapper, '削除').trigger('click')
+      await flushPromises()
+
+      expect(sentRequests.filter(request => request.method === 'DELETE')).toHaveLength(1)
     })
 
     it('puts the row back without deleting and focuses its trash button once confirmation is cancelled', async () => {

@@ -85,17 +85,14 @@ const { mutate: deleteCategory, isPending: isDeletePending, error: deleteError, 
     await queryClient.invalidateQueries({ queryKey: CATEGORIES_QUERY_KEY })
     endActionAndFocus({ button: 'add' })
   },
-  onError: () => {
-    focusOnceSettled({ button: 'deleteCancel' })
-  },
 })
 
 const isRequestPending = computed(() => isAddPending.value || isUpdatePending.value || isDeletePending.value)
 
 const preventCloseWhilePending = usePreventCloseWhilePending(isRequestPending)
 
-// Focuses the target once the request settles, so that focus doesn't fall to the body when ending an action removes the
-// button that had it or a pending request disables every button. The mutations' callbacks run before isRequestPending
+// Focuses the target once the request settles, so that focus doesn't fall to the body when ending an action or fetching
+// the categories again removes the input or button that had it. The mutations' callbacks run before isRequestPending
 // turns false, while the target is still disabled and cannot take focus, and the target may appear only in the render
 // that follows
 const focusOnceSettled = async (target: CategoriesModalFocusTarget) => {
@@ -161,9 +158,10 @@ const errorKind = computed<CategoriesModalErrorKind | undefined>(() => {
     :is-request-pending="isRequestPending"
     :is-delete-pending="isDeletePending"
     :error-kind="errorKind"
-    @add="addCategory({ name: categoryName, kind: selectedKind, emoji: categoryEmoji })"
-    @update="updateCategory({ category: $event, json: { name: categoryName, emoji: categoryEmoji } })"
-    @delete="deleteCategory($event)"
+    @add="!isRequestPending && addCategory({ name: categoryName, kind: selectedKind, emoji: categoryEmoji })"
+    @update="!isRequestPending
+      && updateCategory({ category: $event, json: { name: categoryName, emoji: categoryEmoji } })"
+    @delete="!isRequestPending && deleteCategory($event)"
     @cancel="preventCloseWhilePending"
     @close="emit('close')"
   />

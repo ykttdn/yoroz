@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { useMutation, useQueryClient } from '@tanstack/vue-query'
-import { until } from '@vueuse/core'
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 
 import { api, isNotFound, ResponseError } from '../api'
 import TransactionModal, { type TransactionModalErrorKind } from '../components/TransactionModal.vue'
@@ -65,8 +64,9 @@ const { mutate, isPending, isError, error } = useMutation({
     modal.value?.close()
   },
   // A 404 means the transaction was deleted elsewhere, so the list is fetched again to stop showing it. The fetch is
-  // awaited since isPending stays true until onError returns, which keeps the buttons disabled. Cancelling before the
-  // fetch ends would let FinancesView focus the transaction's menu button that the fetch then removes
+  // awaited since isPending stays true until onError returns, which keeps the cancel and close buttons disabled.
+  // Cancelling before the fetch ends would let FinancesView focus the transaction's menu button that the fetch then
+  // removes
   onError: async (mutationError) => {
     if (isNotFound(mutationError)) {
       await queryClient.invalidateQueries({ queryKey: ['finances', 'transactions'] })
@@ -81,13 +81,6 @@ const { mutate, isPending, isError, error } = useMutation({
         queryClient.invalidateQueries({ queryKey: CATEGORIES_QUERY_KEY }),
         queryClient.invalidateQueries({ queryKey: ['finances', 'transactions'] }),
       ])
-    }
-    // Moves focus only when it fell out of the form along with the disabled submit button. (When the form was
-    // submitted with Enter, focus stays in the form, since the input that has it is never disabled.)
-    // focusSubmitButtonOnceSettled isn't awaited, since it waits for isPending, which turns false only once onError
-    // returns
-    if (!modal.value?.containsFocus()) {
-      focusSubmitButtonOnceSettled()
     }
   },
 })
@@ -104,14 +97,6 @@ const errorKind = computed<TransactionModalErrorKind | undefined>(() => {
   }
   return 'failed'
 })
-
-// onError runs before isPending turns false, while the submit button is still disabled, and the button takes focus
-// only once the render that follows enables it
-const focusSubmitButtonOnceSettled = async () => {
-  await until(isPending).toBe(false)
-  await nextTick()
-  modal.value?.focusSubmitButton()
-}
 
 const preventCloseWhilePending = usePreventCloseWhilePending(isPending)
 </script>
@@ -130,7 +115,7 @@ const preventCloseWhilePending = usePreventCloseWhilePending(isPending)
     :is-categories-loading-error="isCategoriesLoadingError"
     :is-pending="isPending"
     :error-kind="errorKind"
-    @submit="mutate()"
+    @submit="!isPending && mutate()"
     @cancel="preventCloseWhilePending"
     @close="emit('close')"
   />

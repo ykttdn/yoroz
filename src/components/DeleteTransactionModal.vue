@@ -15,14 +15,9 @@ const emit = defineEmits<{ confirm: [], cancel: [event: Event], close: [] }>()
 
 const dialog = useTemplateRef('dialog')
 
-const cancelButton = useTemplateRef('cancelButton')
-
 const amountFormat = new Intl.NumberFormat('ja-JP')
 
-defineExpose({
-  close: () => dialog.value?.close(),
-  focusCancelButton: () => cancelButton.value?.focus(),
-})
+defineExpose({ close: () => dialog.value?.close() })
 </script>
 
 <template>
@@ -72,7 +67,6 @@ defineExpose({
       </p>
       <div class="mt-1 grid grid-cols-[1fr_2fr] gap-2.5 md:flex md:justify-end">
         <button
-          ref="cancelButton"
           type="button"
           class="btn h-13 rounded-[14px] border-0 bg-slate-100 text-[15px] font-medium shadow-none hover:bg-slate-200 md:h-11 md:rounded-xl md:px-5"
           :disabled="isPending"
@@ -83,7 +77,7 @@ defineExpose({
         <button
           type="button"
           class="btn h-13 rounded-[14px] text-base shadow-none btn-error md:h-11 md:min-w-30 md:rounded-xl md:px-6 md:text-[15px]"
-          :disabled="isPending"
+          :aria-disabled="isPending"
           @click="emit('confirm')"
         >
           <span

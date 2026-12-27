@@ -42,15 +42,29 @@ describe('DeleteTransactionModalContainer', () => {
     expect(wrapper.emitted('close')).toHaveLength(1)
   })
 
-  it('stays open with an error and focuses the cancel button when the transaction cannot be deleted', async () => {
+  it('stays open with an error and the delete button focused when the transaction cannot be deleted', async () => {
     server.use(http.delete(transactionToDeleteUrl, () => new HttpResponse(null, { status: 500 })))
     const wrapper = mountDeleteTransactionModalContainer()
 
+    getButtonByText(wrapper, '削除').element.focus()
     await getButtonByText(wrapper, '削除').trigger('click')
 
     await vi.waitFor(() => expect(wrapper.get('[role="alert"]').text()).toBe('削除できませんでした。'))
     expect(wrapper.get<HTMLDialogElement>('dialog').element.open).toBe(true)
-    expect(document.activeElement).toBe(getButtonByText(wrapper, 'キャンセル').element)
+    expect(document.activeElement).toBe(getButtonByText(wrapper, '削除').element)
+  })
+
+  it('sends no second request when the delete button is pressed again while the request is pending', async () => {
+    server.use(http.delete(transactionToDeleteUrl, () => delay('infinite')))
+    const sentRequests = recordSentRequests()
+    const wrapper = mountDeleteTransactionModalContainer()
+
+    await getButtonByText(wrapper, '削除').trigger('click')
+    await flushPromises()
+    await getButtonByText(wrapper, '削除').trigger('click')
+    await flushPromises()
+
+    expect(sentRequests).toHaveLength(1)
   })
 
   it('keeps Escape from closing the modal while the request is pending', async () => {
