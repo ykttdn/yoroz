@@ -89,7 +89,7 @@ document.body.append(frame)
 const created = await fetch('/api/finances/transactions', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ occurredAt: '2001-01-01T00:00:00.000Z', kind: 'expense', amount: 1, memo: 'verify-test' }),
+  body: JSON.stringify({ occurredAt: '2001-01-01T00:00:00.000Z', kind: 'expense', amount: 1, categoryId: null, memo: 'verify-test' }),
 })
 const { id } = await created.json()
 const listed = await (await fetch('/api/finances/transactions?month=2001-01')).json()

@@ -206,26 +206,6 @@ describe('/api/finances', () => {
       expect(await res.json()).toEqual({ id: expect.any(Number), ...json })
     })
 
-    it('leaves the transaction without a category when categoryId is left out', async () => {
-      const alice = await signedInUser('alice@example.com')
-      const json = { occurredAt: body.occurredAt, kind: body.kind, amount: body.amount, memo: body.memo }
-
-      const res = await transactionsApi(alice).$post({ json })
-
-      expect(res.status).toBe(201)
-      expect(await res.json()).toEqual({ id: expect.any(Number), ...body, categoryId: null })
-    })
-
-    it('leaves the memo empty when it is left out', async () => {
-      const alice = await signedInUser('alice@example.com')
-      const json = { occurredAt: body.occurredAt, kind: body.kind, amount: body.amount, categoryId: body.categoryId }
-
-      const res = await transactionsApi(alice).$post({ json })
-
-      expect(res.status).toBe(201)
-      expect(await res.json()).toEqual({ id: expect.any(Number), ...body, memo: '' })
-    })
-
     it('ignores the keys it does not accept', async () => {
       const alice = await signedInUser('alice@example.com')
       const json = { ...body, id: 999_999 }
@@ -286,8 +266,10 @@ describe('/api/finances', () => {
       ['a fractional amount', { ...body, amount: 1.5 }, 'amount must be an integer from 1 to 1000000'],
       ['an amount over the limit', { ...body, amount: 1_000_001 }, 'amount must be an integer from 1 to 1000000'],
       ['an amount as a string', { ...body, amount: '1200' }, 'amount must be an integer from 1 to 1000000'],
+      ['a body without categoryId', { ...body, categoryId: undefined }, 'categoryId must be a category ID or null'],
       ['a zero categoryId', { ...body, categoryId: 0 }, 'categoryId must be a category ID or null'],
       ['a categoryId as a string', { ...body, categoryId: '1' }, 'categoryId must be a category ID or null'],
+      ['a body without memo', { ...body, memo: undefined }, 'memo must be a string'],
       ['a memo that is not a string', { ...body, memo: 1 }, 'memo must be a string'],
       ['a memo over the limit', { ...body, memo: 'a'.repeat(201) }, 'memo must be at most 200 characters'],
     ])('rejects %s', async (_, json, error) => {
@@ -376,33 +358,6 @@ describe('/api/finances', () => {
 
       expect(res.status).toBe(200)
       expect(await res.json()).toEqual({ id: transactionId, ...json })
-    })
-
-    it('takes the transaction out of its category when categoryId is left out', async () => {
-      const alice = await signedInUser('alice@example.com')
-      const categoryId = await insertCategory(alice.id, 'Test category A', 'income')
-      const transactionId = await insertTransaction(
-        alice.id,
-        '2026-09-27T01:30:00.000Z',
-        { kind: 'income', categoryId },
-      )
-      const json = { occurredAt: body.occurredAt, kind: body.kind, amount: body.amount, memo: body.memo }
-
-      const res = await transactionsApi(alice)[':id'].$put({ param: { id: String(transactionId) }, json })
-
-      expect(res.status).toBe(200)
-      expect(await res.json()).toEqual({ id: transactionId, ...body, categoryId: null })
-    })
-
-    it('empties the memo when it is left out', async () => {
-      const alice = await signedInUser('alice@example.com')
-      const transactionId = await insertTransaction(alice.id, '2026-09-27T01:30:00.000Z', { memo: 'Lunch' })
-      const json = { occurredAt: body.occurredAt, kind: body.kind, amount: body.amount, categoryId: body.categoryId }
-
-      const res = await transactionsApi(alice)[':id'].$put({ param: { id: String(transactionId) }, json })
-
-      expect(res.status).toBe(200)
-      expect(await res.json()).toEqual({ id: transactionId, ...body, memo: '' })
     })
 
     it('does not find a transaction of another user', async () => {
@@ -598,15 +553,6 @@ describe('/api/finances', () => {
       expect(await res.json()).toEqual({ id: expect.any(Number), ...body, name: 'ガ'.repeat(30) })
     })
 
-    it('leaves the category without an emoji when emoji is left out', async () => {
-      const alice = await signedInUser('alice@example.com')
-
-      const res = await categoriesApi(alice).$post({ json: { name: body.name, kind: body.kind } })
-
-      expect(res.status).toBe(201)
-      expect(await res.json()).toEqual({ id: expect.any(Number), ...body, emoji: null })
-    })
-
     it.each([
       ['an emoji with a skin tone', '👍🏽'],
       ['an emoji joined with ZWJ', '👨‍👩‍👧'],
@@ -628,6 +574,7 @@ describe('/api/finances', () => {
       ['a name over the limit', { ...body, name: 'a'.repeat(31) }, 'name must be at most 30 characters'],
       ['a name that is not a string', { ...body, name: 1 }, 'name must be a string'],
       ['an unknown kind', { ...body, kind: 'transfer' }, 'kind must be expense or income'],
+      ['a body without emoji', { ...body, emoji: undefined }, 'emoji must be a single character or null'],
       ['two emoji', { ...body, emoji: '🧪🧪' }, 'emoji must be a single character or null'],
       ['an emoji followed by a letter', { ...body, emoji: '🧪a' }, 'emoji must be a single character or null'],
       ['an empty emoji', { ...body, emoji: '' }, 'emoji must be a single character or null'],
@@ -691,13 +638,13 @@ describe('/api/finances', () => {
       expect(await list.json()).toEqual([{ id: categoryId, ...body, kind: 'income' }])
     })
 
-    it('takes the emoji off the category when emoji is left out', async () => {
+    it('takes the emoji off the category when emoji is null', async () => {
       const alice = await signedInUser('alice@example.com')
       const categoryId = await insertCategory(alice.id, 'Test category A', 'expense', '🧪')
 
       const res = await categoriesApi(alice)[':id'].$put({
         param: { id: String(categoryId) },
-        json: { name: body.name },
+        json: { name: body.name, emoji: null },
       })
 
       expect(res.status).toBe(200)
@@ -710,7 +657,7 @@ describe('/api/finances', () => {
 
       const res = await categoriesApi(alice)[':id'].$put({
         param: { id: String(categoryId) },
-        json: { name: 'テストカテゴリ'.normalize('NFD') },
+        json: { name: 'テストカテゴリ'.normalize('NFD'), emoji: null },
       })
 
       expect(res.status).toBe(200)
@@ -737,7 +684,7 @@ describe('/api/finances', () => {
 
       const res = await categoriesApi(alice)[':id'].$put({
         param: { id: String(categoryId) },
-        json: { name: 'Test category A' },
+        json: { name: 'Test category A', emoji: null },
       })
 
       expect(res.status).toBe(200)
@@ -805,13 +752,14 @@ describe('/api/finances', () => {
 
     it.each([
       ['null as the body', null, 'The body must be a JSON object'],
-      ['a name of only spaces', { name: ' ' }, 'name must not be empty'],
+      ['a name of only spaces', { name: ' ', emoji: null }, 'name must not be empty'],
+      ['a body without emoji', { ...body, emoji: undefined }, 'emoji must be a single character or null'],
       ['two emoji', { ...body, emoji: '🧪🧪' }, 'emoji must be a single character or null'],
     ])('rejects %s and keeps the name', async (_, json, error) => {
       const alice = await signedInUser('alice@example.com')
       const categoryId = await insertCategory(alice.id, 'Test category A')
 
-      // @ts-expect-error The type rules out null, but the server still has to reject it
+      // @ts-expect-error The type rules out null and a body without emoji, but the server still has to reject them
       const res = await categoriesApi(alice)[':id'].$put({ param: { id: String(categoryId) }, json })
 
       expect(res.status).toBe(400)

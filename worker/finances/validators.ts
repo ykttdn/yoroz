@@ -56,11 +56,9 @@ export const transactionBodyValidator = zValidator(
       .max(MAX_AMOUNT, { error: AMOUNT_ERROR }),
     categoryId: z.int({ error: CATEGORY_ID_ERROR })
       .positive({ error: CATEGORY_ID_ERROR })
-      .nullable()
-      .default(null),
+      .nullable(),
     memo: z.string({ error: 'memo must be a string' })
-      .max(MAX_MEMO_LENGTH, { error: `memo must be at most ${MAX_MEMO_LENGTH} characters` })
-      .default(''),
+      .max(MAX_MEMO_LENGTH, { error: `memo must be at most ${MAX_MEMO_LENGTH} characters` }),
   }, { error: 'The body must be a JSON object' }),
   (result, c) => {
     if (!result.success) {
@@ -89,7 +87,6 @@ const EMOJI_ERROR = 'emoji must be a single character or null'
 const categoryEmojiSchema = z.string({ error: EMOJI_ERROR })
   .refine(isSingleGrapheme, { error: EMOJI_ERROR })
   .nullable()
-  .default(null)
 
 export const createCategoryBodyValidator = zValidator(
   'json',
