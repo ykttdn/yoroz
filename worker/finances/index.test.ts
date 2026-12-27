@@ -63,10 +63,11 @@ const unavailableCategories: [string, (userId: number, kind: 'expense' | 'income
     },
   ],
   [
-    'a category that was deleted',
+    'a category that was deleted before another of the same kind was added',
     async (userId, kind) => {
       const categoryId = await insertCategory(userId, 'Test category A', kind)
       await db.delete(categories).where(eq(categories.id, categoryId))
+      await insertCategory(userId, 'Test category B', kind)
       return categoryId
     },
   ],
@@ -381,6 +382,21 @@ describe('/api/finances', () => {
 
       expect(res.status).toBe(404)
       expect(await res.json()).toEqual({ error: 'Not found' })
+    })
+
+    it('does not find a deleted transaction and keeps the one added after the deletion', async () => {
+      const alice = await signedInUser('alice@example.com')
+      const deletedId = await insertTransaction(alice.id, '2026-09-27T01:30:00.000Z')
+      await db.delete(transactions).where(eq(transactions.id, deletedId))
+      await insertTransaction(alice.id, '2026-09-28T01:30:00.000Z')
+      const before = await transactionsApi(alice).$get({ query: { month: '2026-09' } })
+
+      const res = await transactionsApi(alice)[':id'].$put({ param: { id: String(deletedId) }, json: body })
+
+      expect(res.status).toBe(404)
+      expect(await res.json()).toEqual({ error: 'Not found' })
+      const after = await transactionsApi(alice).$get({ query: { month: '2026-09' } })
+      expect(await after.json()).toEqual(await before.json())
     })
 
     it.each(malformedIds)('does not find a transaction for an id written as %s', async (_, write) => {
