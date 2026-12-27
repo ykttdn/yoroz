@@ -14,13 +14,13 @@ const api = new Hono<AppEnv>()
     if (!payload || typeof payload.email !== 'string' || !isAllowedEmail(c.env.ALLOWED_EMAILS, payload.email)) {
       return c.json({ error: 'Unauthorized' }, 401)
     }
-    // Without this, a tab left on one account would act as another that signed in elsewhere and save entries to its
-    // data. A request without the header is let through, since refusing it would fail the SPA's first /api/me, which
-    // goes out before it knows who is signed in. The user still comes from the signed cookie: taking it from this
-    // header would let a forged one act as anyone
+    // Rejects the request so that a tab left open on one account doesn't read or save another account's data after that
+    // account signs in elsewhere. A request without the header is let through, because the SPA sends its first /api/me
+    // before it knows who is signed in.
+    // The status is 412 so that the SPA doesn't confuse this rejection with a 409 from an endpoint
     const expectedUser = c.req.header(EXPECTED_USER_HEADER)
     if (expectedUser !== undefined && expectedUser !== payload.sub) {
-      return c.json({ error: ANOTHER_USER_ERROR }, 409)
+      return c.json({ error: ANOTHER_USER_ERROR }, 412)
     }
 
     c.set('user', { id: Number(payload.sub), email: String(payload.email), name: String(payload.name) })
