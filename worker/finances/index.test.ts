@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers'
 import { eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/d1'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { categories, transactions, users, wallets } from '../db/schema'
 import app from '../index'
@@ -299,6 +299,7 @@ describe('/api/finances', () => {
     it('does not report a user missing from the database as an unavailable category', async () => {
       const alice = await signedInUser('alice@example.com')
       await db.delete(users).where(eq(users.id, alice.id))
+      vi.spyOn(console, 'error').mockImplementationOnce(() => {})
 
       const res = await transactionsApi(alice).$post({ json: body })
 
