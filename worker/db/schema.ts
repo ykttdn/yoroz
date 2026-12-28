@@ -27,6 +27,15 @@ export const categories = sqliteTable('categories', {
   check('categories_kind_check', sql`${table.kind} IN ('expense', 'income')`),
 ])
 
+export const wallets = sqliteTable('wallets', {
+  id: integer().primaryKey({ autoIncrement: true }),
+  userId: integer('user_id').notNull().references(() => users.id),
+  name: text().notNull(),
+}, table => [
+  unique('wallets_user_id_id_unique').on(table.userId, table.id),
+  unique('wallets_user_id_name_unique').on(table.userId, table.name),
+])
+
 export const transactions = sqliteTable('transactions', {
   id: integer().primaryKey({ autoIncrement: true }),
   userId: integer('user_id').notNull().references(() => users.id),

@@ -1,7 +1,7 @@
 import { and, asc, desc, DrizzleQueryError, eq, gte, lt } from 'drizzle-orm'
 import type { DrizzleD1Database } from 'drizzle-orm/d1'
 
-import { categories, transactions } from '../db/schema'
+import { categories, transactions, wallets } from '../db/schema'
 
 const transactionColumns = {
   id: transactions.id,
@@ -106,12 +106,46 @@ export const deleteCategory = async (db: DrizzleD1Database, userId: number, id: 
   ])
 }
 
+const walletColumns = {
+  id: wallets.id,
+  name: wallets.name,
+}
+
+export const listWallets = (db: DrizzleD1Database, userId: number) =>
+  db.select(walletColumns)
+    .from(wallets)
+    .where(eq(wallets.userId, userId))
+    .orderBy(asc(wallets.id))
+
+type WalletValues = Pick<typeof wallets.$inferInsert, 'name'>
+
+export const createWallet = async (db: DrizzleD1Database, userId: number, values: WalletValues) => {
+  const [wallet] = await db
+    .insert(wallets)
+    .values({ ...values, userId })
+    .returning(walletColumns)
+  return wallet
+}
+
+export const updateWallet = async (db: DrizzleD1Database, userId: number, id: number, values: WalletValues) => {
+  const updated = await db
+    .update(wallets)
+    .set(values)
+    .where(and(eq(wallets.id, id), eq(wallets.userId, userId)))
+    .returning(walletColumns)
+  return updated.at(0)
+}
+
+export const deleteWallet = async (db: DrizzleD1Database, userId: number, id: number) => {
+  await db.delete(wallets).where(and(eq(wallets.id, id), eq(wallets.userId, userId)))
+}
+
 export const isForeignKeyViolation = (error: unknown) =>
   error instanceof DrizzleQueryError
   && error.cause !== undefined
   && error.cause.message.includes('FOREIGN KEY constraint failed')
 
-export const isDuplicateCategoryName = (error: unknown) =>
+export const isUniqueViolation = (error: unknown) =>
   error instanceof DrizzleQueryError
   && error.cause !== undefined
-  && error.cause.message.includes('UNIQUE constraint failed: categories.user_id, categories.kind, categories.name')
+  && error.cause.message.includes('UNIQUE constraint failed')

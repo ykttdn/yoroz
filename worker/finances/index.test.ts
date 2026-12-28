@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/d1'
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import { categories, transactions, users } from '../db/schema'
+import { categories, transactions, users, wallets } from '../db/schema'
 import app from '../index'
 import { SESSION_COOKIE } from '../session'
 import { client, signedSession } from '../test/helpers'
@@ -73,6 +73,16 @@ const unavailableCategories: [string, (userId: number, kind: 'expense' | 'income
   ],
 ]
 
+const walletsApi = ({ session }: { session: string }) => client({ session }).api.finances.wallets
+
+const insertWallet = async (userId: number, name: string) => {
+  const [wallet] = await db
+    .insert(wallets)
+    .values({ userId, name })
+    .returning({ id: wallets.id })
+  return wallet.id
+}
+
 const malformedIds: [string, (id: number) => string][] = [
   ['a word', () => 'abc'],
   ['a hex', id => `0x${id.toString(16)}`],
@@ -84,6 +94,7 @@ describe('/api/finances', () => {
   beforeEach(async () => {
     await db.delete(transactions)
     await db.delete(categories)
+    await db.delete(wallets)
     await db.delete(users)
   })
 
@@ -855,6 +866,235 @@ describe('/api/finances', () => {
     })
   })
 
+  describe('GET /api/finances/wallets', () => {
+    it('returns the ID and name of a wallet', async () => {
+      const alice = await signedInUser('alice@example.com')
+      const walletId = await insertWallet(alice.id, 'Test wallet A')
+
+      const res = await walletsApi(alice).$get()
+
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual([{ id: walletId, name: 'Test wallet A' }])
+    })
+
+    it('leaves out the wallets of other users', async () => {
+      const alice = await signedInUser('alice@example.com')
+      const bob = await signedInUser('bob@example.com')
+      await insertWallet(bob.id, 'Test wallet A')
+
+      const res = await walletsApi(alice).$get()
+
+      expect(await res.json()).toEqual([])
+    })
+  })
+
+  describe('POST /api/finances/wallets', () => {
+    const body = { name: 'Test wallet A' }
+
+    it('creates a wallet for the signed-in user', async () => {
+      const alice = await signedInUser('alice@example.com')
+
+      const res = await walletsApi(alice).$post({ json: body })
+
+      expect(res.status).toBe(201)
+      const created = await res.json()
+      expect(created).toEqual({ id: expect.any(Number), ...body })
+      const list = await walletsApi(alice).$get()
+      expect(await list.json()).toEqual([created])
+    })
+
+    it('removes half-width and full-width spaces around the name', async () => {
+      const alice = await signedInUser('alice@example.com')
+
+      const res = await walletsApi(alice).$post({ json: { name: ' 　Test wallet A　 ' } })
+
+      expect(res.status).toBe(201)
+      expect(await res.json()).toEqual({ id: expect.any(Number), ...body })
+    })
+
+    it('accepts the longest name', async () => {
+      const alice = await signedInUser('alice@example.com')
+      const json = { name: 'a'.repeat(30) }
+
+      const res = await walletsApi(alice).$post({ json })
+
+      expect(res.status).toBe(201)
+      expect(await res.json()).toEqual({ id: expect.any(Number), ...json })
+    })
+
+    it.each([
+      ['null as the body', null, 'The body must be a JSON object'],
+      ['a name of only spaces', { name: ' 　 ' }, 'name must not be empty'],
+      ['a name over the limit', { name: 'a'.repeat(31) }, 'name must be at most 30 characters'],
+      ['a name that is not a string', { name: 1 }, 'name must be a string'],
+    ])('rejects %s', async (_, json, error) => {
+      const alice = await signedInUser('alice@example.com')
+
+      // @ts-expect-error The type rules some of these bodies out, but the server still has to reject them
+      const res = await walletsApi(alice).$post({ json })
+
+      expect(res.status).toBe(400)
+      expect(await res.json()).toEqual({ error })
+      const list = await walletsApi(alice).$get()
+      expect(await list.json()).toEqual([])
+    })
+
+    it('rejects a name the user already has', async () => {
+      const alice = await signedInUser('alice@example.com')
+      const existingId = await insertWallet(alice.id, body.name)
+
+      const res = await walletsApi(alice).$post({ json: body })
+
+      expect(res.status).toBe(409)
+      expect(await res.json()).toEqual({ error: 'A wallet with this name already exists' })
+      const list = await walletsApi(alice).$get()
+      expect(await list.json()).toEqual([{ id: existingId, ...body }])
+    })
+
+    it('accepts a name that another user already has', async () => {
+      const alice = await signedInUser('alice@example.com')
+      const bob = await signedInUser('bob@example.com')
+      await insertWallet(bob.id, body.name)
+
+      const res = await walletsApi(alice).$post({ json: body })
+
+      expect(res.status).toBe(201)
+    })
+  })
+
+  describe('PUT /api/finances/wallets/:id', () => {
+    const body = { name: 'Test wallet renamed' }
+
+    it('renames the wallet', async () => {
+      const alice = await signedInUser('alice@example.com')
+      const walletId = await insertWallet(alice.id, 'Test wallet A')
+
+      const res = await walletsApi(alice)[':id'].$put({ param: { id: String(walletId) }, json: body })
+
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({ id: walletId, ...body })
+      const list = await walletsApi(alice).$get()
+      expect(await list.json()).toEqual([{ id: walletId, ...body }])
+    })
+
+    it('accepts the name the wallet already has', async () => {
+      const alice = await signedInUser('alice@example.com')
+      const walletId = await insertWallet(alice.id, 'Test wallet A')
+
+      const res = await walletsApi(alice)[':id'].$put({
+        param: { id: String(walletId) },
+        json: { name: 'Test wallet A' },
+      })
+
+      expect(res.status).toBe(200)
+    })
+
+    it('rejects a name another wallet has and keeps the name', async () => {
+      const alice = await signedInUser('alice@example.com')
+      const walletId = await insertWallet(alice.id, 'Test wallet A')
+      const otherId = await insertWallet(alice.id, body.name)
+
+      const res = await walletsApi(alice)[':id'].$put({ param: { id: String(walletId) }, json: body })
+
+      expect(res.status).toBe(409)
+      expect(await res.json()).toEqual({ error: 'A wallet with this name already exists' })
+      const list = await walletsApi(alice).$get()
+      expect(await list.json()).toEqual([{ id: walletId, name: 'Test wallet A' }, { id: otherId, ...body }])
+    })
+
+    it('does not find a wallet of another user', async () => {
+      const alice = await signedInUser('alice@example.com')
+      const bob = await signedInUser('bob@example.com')
+      const walletId = await insertWallet(bob.id, 'Test wallet A')
+
+      const res = await walletsApi(alice)[':id'].$put({ param: { id: String(walletId) }, json: body })
+
+      expect(res.status).toBe(404)
+      expect(await res.json()).toEqual({ error: 'Not found' })
+      const list = await walletsApi(bob).$get()
+      expect(await list.json()).toEqual([{ id: walletId, name: 'Test wallet A' }])
+    })
+
+    it('does not find a wallet that does not exist', async () => {
+      const alice = await signedInUser('alice@example.com')
+
+      const res = await walletsApi(alice)[':id'].$put({ param: { id: '1' }, json: body })
+
+      expect(res.status).toBe(404)
+      expect(await res.json()).toEqual({ error: 'Not found' })
+    })
+
+    it.each(malformedIds)('does not find a wallet for an id written as %s', async (_, write) => {
+      const alice = await signedInUser('alice@example.com')
+      const walletId = await insertWallet(alice.id, 'Test wallet A')
+
+      const res = await walletsApi(alice)[':id'].$put({ param: { id: write(walletId) }, json: body })
+
+      expect(res.status).toBe(404)
+      expect(await res.json()).toEqual({ error: 'Not found' })
+      const list = await walletsApi(alice).$get()
+      expect(await list.json()).toEqual([{ id: walletId, name: 'Test wallet A' }])
+    })
+
+    it('rejects an invalid body and keeps the name', async () => {
+      const alice = await signedInUser('alice@example.com')
+      const walletId = await insertWallet(alice.id, 'Test wallet A')
+
+      const res = await walletsApi(alice)[':id'].$put({ param: { id: String(walletId) }, json: { name: ' ' } })
+
+      expect(res.status).toBe(400)
+      expect(await res.json()).toEqual({ error: 'name must not be empty' })
+      const list = await walletsApi(alice).$get()
+      expect(await list.json()).toEqual([{ id: walletId, name: 'Test wallet A' }])
+    })
+  })
+
+  describe('DELETE /api/finances/wallets/:id', () => {
+    it('deletes only the wallet with the id', async () => {
+      const alice = await signedInUser('alice@example.com')
+      const walletId = await insertWallet(alice.id, 'Test wallet A')
+      const otherId = await insertWallet(alice.id, 'Test wallet B')
+
+      const res = await walletsApi(alice)[':id'].$delete({ param: { id: String(walletId) } })
+
+      expect(res.status).toBe(204)
+      const list = await walletsApi(alice).$get()
+      expect(await list.json()).toEqual([expect.objectContaining({ id: otherId })])
+    })
+
+    it('keeps a wallet of another user, answering as if it were gone', async () => {
+      const alice = await signedInUser('alice@example.com')
+      const bob = await signedInUser('bob@example.com')
+      const walletId = await insertWallet(bob.id, 'Test wallet A')
+
+      const res = await walletsApi(alice)[':id'].$delete({ param: { id: String(walletId) } })
+
+      expect(res.status).toBe(204)
+      const list = await walletsApi(bob).$get()
+      expect(await list.json()).toEqual([expect.objectContaining({ id: walletId })])
+    })
+
+    it('succeeds for a wallet that does not exist', async () => {
+      const alice = await signedInUser('alice@example.com')
+
+      const res = await walletsApi(alice)[':id'].$delete({ param: { id: '1' } })
+
+      expect(res.status).toBe(204)
+    })
+
+    it.each(malformedIds)('does not find a wallet for an id written as %s', async (_, write) => {
+      const alice = await signedInUser('alice@example.com')
+      const walletId = await insertWallet(alice.id, 'Test wallet A')
+
+      const res = await walletsApi(alice)[':id'].$delete({ param: { id: write(walletId) } })
+
+      expect(res.status).toBe(404)
+      expect(await res.json()).toEqual({ error: 'Not found' })
+      const list = await walletsApi(alice).$get()
+      expect(await list.json()).toEqual([expect.objectContaining({ id: walletId })])
+    })
+  })
+
   describe('a request body that is not JSON', () => {
     // jsonValidator is attached to each route on its own, so a route taking a JSON body
     // goes unchecked unless it has a row here
@@ -863,6 +1103,8 @@ describe('/api/finances', () => {
       ['PUT', '/api/finances/transactions/1'],
       ['POST', '/api/finances/categories'],
       ['PUT', '/api/finances/categories/1'],
+      ['POST', '/api/finances/wallets'],
+      ['PUT', '/api/finances/wallets/1'],
     ]
 
     // Sent without the typed client, so that each route needs only a method and a path in the table
