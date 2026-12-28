@@ -5,14 +5,18 @@ import type { AppEnv } from '../types'
 import {
   createCategory,
   createTransaction,
+  createWallet,
   deleteCategory,
   deleteTransaction,
-  isDuplicateCategoryName,
+  deleteWallet,
   isForeignKeyViolation,
+  isUniqueViolation,
   listCategories,
   listTransactions,
+  listWallets,
   updateCategory,
   updateTransaction,
+  updateWallet,
 } from './repository'
 import {
   createCategoryBodyValidator,
@@ -21,9 +25,11 @@ import {
   monthQueryValidator,
   transactionBodyValidator,
   updateCategoryBodyValidator,
+  walletBodyValidator,
 } from './validators'
 
 const DUPLICATE_CATEGORY_NAME_ERROR = 'A category with this name already exists'
+const DUPLICATE_WALLET_NAME_ERROR = 'A wallet with this name already exists'
 const UNAVAILABLE_CATEGORY_ERROR = 'No category of the same kind has this ID'
 
 // Returns false for a null categoryId so that a foreign key violation of a transaction without a category isn't taken
@@ -78,7 +84,7 @@ const finances = new Hono<AppEnv>()
       const category = await createCategory(db, c.get('user').id, c.req.valid('json'))
       return c.json(category, 201)
     } catch (error) {
-      if (isDuplicateCategoryName(error)) {
+      if (isUniqueViolation(error)) {
         return c.json({ error: DUPLICATE_CATEGORY_NAME_ERROR }, 409)
       }
       throw error
@@ -92,7 +98,7 @@ const finances = new Hono<AppEnv>()
       }
       return c.json(category)
     } catch (error) {
-      if (isDuplicateCategoryName(error)) {
+      if (isUniqueViolation(error)) {
         return c.json({ error: DUPLICATE_CATEGORY_NAME_ERROR }, 409)
       }
       throw error
@@ -100,6 +106,39 @@ const finances = new Hono<AppEnv>()
   })
   .delete('/categories/:id', idParamValidator, async (c) => {
     await deleteCategory(db, c.get('user').id, c.req.valid('param').id)
+    return c.body(null, 204)
+  })
+  .get('/wallets', async (c) => {
+    const userWallets = await listWallets(db, c.get('user').id)
+    return c.json(userWallets)
+  })
+  .post('/wallets', jsonValidator, walletBodyValidator, async (c) => {
+    try {
+      const wallet = await createWallet(db, c.get('user').id, c.req.valid('json'))
+      return c.json(wallet, 201)
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        return c.json({ error: DUPLICATE_WALLET_NAME_ERROR }, 409)
+      }
+      throw error
+    }
+  })
+  .put('/wallets/:id', idParamValidator, jsonValidator, walletBodyValidator, async (c) => {
+    try {
+      const wallet = await updateWallet(db, c.get('user').id, c.req.valid('param').id, c.req.valid('json'))
+      if (!wallet) {
+        return c.json({ error: 'Not found' }, 404)
+      }
+      return c.json(wallet)
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        return c.json({ error: DUPLICATE_WALLET_NAME_ERROR }, 409)
+      }
+      throw error
+    }
+  })
+  .delete('/wallets/:id', idParamValidator, async (c) => {
+    await deleteWallet(db, c.get('user').id, c.req.valid('param').id)
     return c.body(null, 204)
   })
 

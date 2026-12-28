@@ -5,7 +5,7 @@ import { z } from 'zod'
 
 import { categories, transactions } from '../db/schema'
 import { isInYearRange, isMinuteTimestamp, MAX_YEAR, MIN_YEAR, monthRange } from './datetime'
-import { MAX_AMOUNT, MAX_CATEGORY_NAME_LENGTH, MAX_MEMO_LENGTH } from './limits'
+import { MAX_AMOUNT, MAX_CATEGORY_NAME_LENGTH, MAX_MEMO_LENGTH, MAX_WALLET_NAME_LENGTH } from './limits'
 
 export const monthQueryValidator = validator('query', (value, c) => {
   const range = typeof value.month === 'string' ? monthRange(value.month) : undefined
@@ -70,11 +70,11 @@ export const transactionBodyValidator = zValidator(
 // Normalized and trimmed before the checks, so that the length checks see a name of only spaces as empty
 // and a decomposed kana as one character, and the unique constraint sees the same name in decomposed kana
 // or with padding as a duplicate
-const categoryNameSchema = z.string({ error: 'name must be a string' })
+const nameSchema = (maxLength: number) => z.string({ error: 'name must be a string' })
   .normalize('NFC')
   .trim()
   .min(1, { error: 'name must not be empty' })
-  .max(MAX_CATEGORY_NAME_LENGTH, { error: `name must be at most ${MAX_CATEGORY_NAME_LENGTH} characters` })
+  .max(maxLength, { error: `name must be at most ${maxLength} characters` })
 
 const graphemeSegmenter = new Intl.Segmenter()
 
@@ -91,7 +91,7 @@ const categoryEmojiSchema = z.string({ error: EMOJI_ERROR })
 export const createCategoryBodyValidator = zValidator(
   'json',
   z.object({
-    name: categoryNameSchema,
+    name: nameSchema(MAX_CATEGORY_NAME_LENGTH),
     kind: z.enum(categories.kind.enumValues, { error: KIND_ERROR }),
     emoji: categoryEmojiSchema,
   }, { error: 'The body must be a JSON object' }),
@@ -104,7 +104,20 @@ export const createCategoryBodyValidator = zValidator(
 
 export const updateCategoryBodyValidator = zValidator(
   'json',
-  z.object({ name: categoryNameSchema, emoji: categoryEmojiSchema }, { error: 'The body must be a JSON object' }),
+  z.object({
+    name: nameSchema(MAX_CATEGORY_NAME_LENGTH),
+    emoji: categoryEmojiSchema,
+  }, { error: 'The body must be a JSON object' }),
+  (result, c) => {
+    if (!result.success) {
+      return c.json({ error: result.error.issues[0].message }, 400)
+    }
+  },
+)
+
+export const walletBodyValidator = zValidator(
+  'json',
+  z.object({ name: nameSchema(MAX_WALLET_NAME_LENGTH) }, { error: 'The body must be a JSON object' }),
   (result, c) => {
     if (!result.success) {
       return c.json({ error: result.error.issues[0].message }, 400)

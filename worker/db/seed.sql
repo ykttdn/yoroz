@@ -3,6 +3,7 @@
 DELETE FROM transactions WHERE user_id = (SELECT min(id) FROM users);
 -- After the transactions, which would otherwise still refer to the categories
 DELETE FROM categories WHERE user_id = (SELECT min(id) FROM users);
+DELETE FROM wallets WHERE user_id = (SELECT min(id) FROM users);
 
 INSERT INTO categories (user_id, name, kind, emoji) VALUES
   ((SELECT min(id) FROM users), '食費', 'expense', '🍚'),
@@ -11,6 +12,13 @@ INSERT INTO categories (user_id, name, kind, emoji) VALUES
   ((SELECT min(id) FROM users), '上限の三十文字まで使ったカテゴリの名前で、折り返しを確かめる', 'expense', NULL),
   ((SELECT min(id) FROM users), '給与', 'income', '💴'),
   ((SELECT min(id) FROM users), '臨時収入', 'income', '🎁');
+
+INSERT INTO wallets (user_id, name) VALUES
+  ((SELECT min(id) FROM users), '現金'),
+  ((SELECT min(id) FROM users), 'PayPay'),
+  ((SELECT min(id) FROM users), 'Suica'),
+  ((SELECT min(id) FROM users), '銀行口座'),
+  ((SELECT min(id) FROM users), '上限の三十文字までを使ったお財布の名前で、折り返しを確かめる');
 
 INSERT INTO transactions (user_id, occurred_at, kind, amount, memo, created_at, updated_at) VALUES
   -- Two months ago
