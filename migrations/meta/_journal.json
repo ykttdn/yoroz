@@ -64,6 +64,20 @@
       "when": 1798458459427,
       "tag": "0008_create_wallets",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1798529208267,
+      "tag": "0009_add_transaction_wallet_id",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1798529208954,
+      "tag": "0010_transaction_wallet_foreign_key",
+      "breakpoints": true
     }
   ]
 }

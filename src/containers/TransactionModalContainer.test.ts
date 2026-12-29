@@ -21,6 +21,7 @@ const transactionToEdit: Transaction = {
   kind: 'expense',
   amount: 9999,
   categoryId: expenseCategory.id,
+  walletId: null,
   memo: '編集前のテストメモ',
 }
 

@@ -1,7 +1,6 @@
 -- Replaces the first user's data, so sign in once before applying it.
 -- Each occurred_at counts from the start of the current month in Japan time, then goes back to UTC with '-9 hours'.
 DELETE FROM transactions WHERE user_id = (SELECT min(id) FROM users);
--- After the transactions, which would otherwise still refer to the categories
 DELETE FROM categories WHERE user_id = (SELECT min(id) FROM users);
 DELETE FROM wallets WHERE user_id = (SELECT min(id) FROM users);
 
@@ -60,3 +59,16 @@ UPDATE transactions SET category_id = (
 )
 WHERE user_id = (SELECT min(id) FROM users)
   AND memo IN ('ランチ', 'スーパー', '電気代', '給与', '臨時収入');
+
+UPDATE transactions SET wallet_id = (
+  SELECT id
+  FROM wallets
+  WHERE user_id = transactions.user_id
+    AND name = CASE transactions.memo
+      WHEN 'ランチ' THEN '現金'
+      WHEN 'スーパー' THEN 'PayPay'
+      WHEN '給与' THEN '銀行口座'
+    END
+)
+WHERE user_id = (SELECT min(id) FROM users)
+  AND memo IN ('ランチ', 'スーパー', '給与');

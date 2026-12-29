@@ -15,6 +15,7 @@ const transactionToDelete: Transaction = {
   kind: 'expense',
   amount: 9999,
   categoryId: null,
+  walletId: null,
   memo: 'テストメモ',
 }
 
