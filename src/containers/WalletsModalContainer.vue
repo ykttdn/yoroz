@@ -70,6 +70,7 @@ const { mutate: deleteWallet, isPending: isDeletePending, error: deleteError, re
     }
   },
   onSuccess: async () => {
+    queryClient.invalidateQueries({ queryKey: ['finances', 'transactions'] })
     await queryClient.invalidateQueries({ queryKey: WALLETS_QUERY_KEY })
     endActionAndFocus({ button: 'add' })
   },

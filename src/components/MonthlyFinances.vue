@@ -6,18 +6,29 @@ import plusIconUrl from '../assets/icons/plus.svg?no-inline'
 import tagIconUrl from '../assets/icons/tag.svg?no-inline'
 import walletIconUrl from '../assets/icons/wallet.svg?no-inline'
 import { transactionMenuButtonId } from '../finances/transactionMenu'
-import type { Category, Transaction } from '../types'
+import type { Category, Transaction, Wallet } from '../types'
 import MonthNav from './MonthNav.vue'
 import MonthTotals from './MonthTotals.vue'
 import TransactionList from './TransactionList.vue'
 
-const { yearMonth, transactions, isPending, isError, categories, isCategoriesLoadingError } = defineProps<{
+const {
+  yearMonth,
+  transactions,
+  isPending,
+  isError,
+  categories,
+  isCategoriesLoadingError,
+  wallets,
+  isWalletsLoadingError,
+} = defineProps<{
   yearMonth: string | undefined
   transactions: Transaction[] | undefined
   isPending: boolean
   isError: boolean
   categories: Category[] | undefined
   isCategoriesLoadingError: boolean
+  wallets: Wallet[] | undefined
+  isWalletsLoadingError: boolean
 }>()
 
 const emit = defineEmits<{
@@ -173,6 +184,13 @@ defineExpose({ focusAfterModalClose })
         >
           カテゴリを読み込めませんでした。
         </p>
+        <p
+          v-if="isWalletsLoadingError"
+          role="alert"
+          class="mx-5 alert alert-soft alert-error md:mx-0"
+        >
+          お財布を読み込めませんでした。
+        </p>
         <span
           v-if="isPending"
           role="status"
@@ -196,6 +214,7 @@ defineExpose({ focusAfterModalClose })
           v-else-if="transactions !== undefined"
           :transactions="transactions"
           :categories="categories"
+          :wallets="wallets"
           @edit="emit('edit', $event)"
           @delete="emit('delete', $event)"
         />

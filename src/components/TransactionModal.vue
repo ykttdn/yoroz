@@ -4,17 +4,20 @@ import { computed, useTemplateRef, watch } from 'vue'
 import { MAX_AMOUNT, MAX_MEMO_LENGTH } from '../../worker/finances/limits'
 import close18IconUrl from '../assets/icons/close-1.8.svg?no-inline'
 import { MAX_DATE_TIME_LOCAL, MIN_DATE_TIME_LOCAL } from '../finances/datetime'
-import type { Category, Transaction } from '../types'
+import type { Category, Transaction, Wallet } from '../types'
 import ChoiceChips from './ChoiceChips.vue'
 import ModalDialog from './ModalDialog.vue'
 
-export type TransactionModalErrorKind = 'transactionDeleted' | 'categoryDeleted' | 'failed'
+export type TransactionModalErrorKind = 'transactionDeleted' | 'categoryOrWalletDeleted' | 'failed'
 
 const {
   isEditing,
   categories,
   isCategoriesPending,
   isCategoriesLoadingError,
+  wallets,
+  isWalletsPending,
+  isWalletsLoadingError,
   isPending,
   errorKind,
 } = defineProps<{
@@ -22,6 +25,9 @@ const {
   categories: Category[] | undefined
   isCategoriesPending: boolean
   isCategoriesLoadingError: boolean
+  wallets: Wallet[] | undefined
+  isWalletsPending: boolean
+  isWalletsLoadingError: boolean
   isPending: boolean
   errorKind: TransactionModalErrorKind | undefined
 }>()
@@ -30,6 +36,7 @@ const kind = defineModel<Transaction['kind']>('kind', { required: true })
 const amount = defineModel<number | ''>('amount', { required: true })
 const occurredAt = defineModel<string>('occurredAt', { required: true })
 const categoryId = defineModel<number | null>('categoryId', { required: true })
+const walletId = defineModel<number | null>('walletId', { required: true })
 const memo = defineModel<string>('memo', { required: true })
 
 const emit = defineEmits<{ submit: [], cancel: [event: Event], close: [] }>()
@@ -58,6 +65,23 @@ const categoryChoices = computed(() => {
       ? '読み込み中…'
       : isCategoriesLoadingError ? '選択中のカテゴリ' : '不明なカテゴリ'
     choices.push({ id: categoryId.value, label, emoji: null, isDisabled: true })
+  }
+  return choices
+})
+
+const isChosenWalletListed = computed(() =>
+  walletId.value === null || (wallets ?? []).some(wallet => wallet.id === walletId.value))
+
+const walletChoices = computed(() => {
+  const choices = [
+    { id: null, label: '未指定', emoji: null, isDisabled: false },
+    ...(wallets ?? []).map(wallet => ({ id: wallet.id, label: wallet.name, emoji: null, isDisabled: false })),
+  ]
+  if (!isChosenWalletListed.value) {
+    const label = isWalletsPending
+      ? '読み込み中…'
+      : isWalletsLoadingError ? '選択中のお財布' : '不明なお財布'
+    choices.push({ id: walletId.value, label, emoji: null, isDisabled: true })
   }
   return choices
 })
@@ -180,6 +204,14 @@ defineExpose({ close: () => dialog.value?.close() })
         :choices="categoryChoices"
         :loading-error-message="isCategoriesLoadingError ? 'カテゴリを読み込めませんでした。' : undefined"
       />
+      <ChoiceChips
+        id="transaction-wallet"
+        v-model="walletId"
+        legend="お財布"
+        radio-name="wallet"
+        :choices="walletChoices"
+        :loading-error-message="isWalletsLoadingError ? 'お財布を読み込めませんでした。' : undefined"
+      />
       <div class="flex flex-col gap-1.5">
         <label
           for="transaction-memo"
@@ -201,8 +233,8 @@ defineExpose({ close: () => dialog.value?.close() })
         <template v-if="errorKind === 'transactionDeleted'">
           この明細はすでに削除されています。
         </template>
-        <template v-else-if="errorKind === 'categoryDeleted'">
-          選んだカテゴリはすでに削除されています。
+        <template v-else-if="errorKind === 'categoryOrWalletDeleted'">
+          選んだカテゴリまたはお財布はすでに削除されています。選び直してください。
         </template>
         <template v-else>
           {{ isEditing ? '保存できませんでした。' : '登録できませんでした。' }}

@@ -7,7 +7,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { createQueryClient } from '../queryClient'
 import { getButtonByText } from '../test/helpers'
 import { recordSentRequests, server } from '../test/setup'
-import type { Category, Transaction } from '../types'
+import type { Category, Transaction, Wallet } from '../types'
 import FinancesView from './FinancesView.vue'
 
 const expenseOnOctober1: Transaction = {
@@ -48,6 +48,7 @@ const incomeAtStartOfSeptember: Transaction = {
 }
 
 const categoriesUrl = '/api/finances/categories'
+const walletsUrl = '/api/finances/wallets'
 const transactionsUrl = '/api/finances/transactions'
 const expenseOnSeptember1Url = `/api/finances/transactions/${expenseOnSeptember1.id}`
 
@@ -60,11 +61,15 @@ const isTransactionsRequest = (request: Request) => new URL(request.url).pathnam
 // for the transactions returns nothing for the given month, which passes the request on to the handlers after it
 const wrongMonthResponse = () => new HttpResponse(null, { status: 400 })
 
-const stubTransactions = (
-  { month, transactions, categories = [] }: { month: string, transactions: Transaction[], categories?: Category[] },
-) =>
+const stubTransactions = ({ month, transactions, categories = [], wallets = [] }: {
+  month: string
+  transactions: Transaction[]
+  categories?: Category[]
+  wallets?: Wallet[]
+}) =>
   server.use(
     http.get(categoriesUrl, () => HttpResponse.json(categories)),
+    http.get(walletsUrl, () => HttpResponse.json(wallets)),
     http.get(transactionsUrl, ({ request }) => monthOf(request) === month ? undefined : wrongMonthResponse()),
     http.get(transactionsUrl, () => HttpResponse.json(transactions)),
   )
@@ -104,6 +109,7 @@ describe('FinancesView', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-08-31T15:00:00Z'))
+    server.use(http.get(walletsUrl, () => HttpResponse.json([])))
   })
 
   afterEach(() => {
@@ -158,6 +164,36 @@ describe('FinancesView', () => {
     expect(wrapper.findAll('section > ul > li')
       .map(row => row.findAll('p, div > span, li > span').map(cell => cell.text())))
       .toEqual([['テストメモ2', '12:30', '', '−2,222円']])
+  })
+
+  it('shows the wallet of each transaction after its category, and nothing for one without a wallet', async () => {
+    const testWallet: Wallet = { id: 1, name: 'テストお財布1' }
+    stubTransactions({
+      month: '2026-09',
+      transactions: [{ ...expenseOnSeptember2, walletId: testWallet.id }, expenseOnSeptember1],
+      wallets: [testWallet],
+    })
+
+    const { wrapper } = await mountFinancesViewAt('/finances?month=2026-09')
+
+    expect(wrapper.findAll('section > ul > li')
+      .map(row => row.findAll('p, div > span, li > span').map(cell => cell.text())))
+      .toEqual([
+        ['テストメモ3', '09:30', '·', '未分類', '·', 'テストお財布1', '−3,333円'],
+        ['テストメモ2', '12:30', '·', '未分類', '−2,222円'],
+      ])
+  })
+
+  it('lists the transactions without wallet names, and an error, when the wallets cannot be fetched', async () => {
+    stubTransactions({ month: '2026-09', transactions: [{ ...expenseOnSeptember1, walletId: 1 }] })
+    server.use(http.get(walletsUrl, () => new HttpResponse(null, { status: 500 })))
+
+    const { wrapper } = await mountFinancesViewAt('/finances?month=2026-09')
+
+    expect(wrapper.get('[role="alert"]').text()).toBe('お財布を読み込めませんでした。')
+    expect(wrapper.findAll('section > ul > li')
+      .map(row => row.findAll('p, div > span, li > span').map(cell => cell.text())))
+      .toEqual([['テストメモ2', '12:30', '·', '未分類', '−2,222円']])
   })
 
   it('names each menu button after the time and amount of its transaction', async () => {
@@ -405,7 +441,6 @@ describe('FinancesView', () => {
 
   it('opens the wallet modal from the wallet button', async () => {
     stubTransactions({ month: '2026-09', transactions: [] })
-    server.use(http.get('/api/finances/wallets', () => HttpResponse.json([])))
     const { wrapper } = await mountFinancesViewAt('/finances?month=2026-09')
 
     await getButtonByText(wrapper, 'お財布を管理').trigger('click')

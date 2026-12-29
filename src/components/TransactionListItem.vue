@@ -8,7 +8,12 @@ import { transactionMenuButtonId } from '../finances/transactionMenu'
 import type { Transaction } from '../types'
 import ClampedText from './ClampedText.vue'
 
-const props = defineProps<{ transaction: Transaction, categoryName: string, categoryEmoji: string | null }>()
+const props = defineProps<{
+  transaction: Transaction
+  categoryName: string
+  categoryEmoji: string | null
+  walletName: string
+}>()
 
 const emit = defineEmits<{ edit: [], delete: [] }>()
 
@@ -42,13 +47,17 @@ const menuButtonLabel = computed(() => {
         :text="transaction.memo"
         class="min-w-0 text-[15px] leading-5.5 font-medium"
       />
-      <div class="flex min-w-0 gap-1 text-xs text-slate-600 md:text-[13px]">
-        <span class="shrink-0">{{ formatTime(transaction.occurredAt) }}</span>
+      <div class="grid grid-flow-col justify-start gap-1 text-xs text-slate-600 md:text-[13px]">
+        <span>{{ formatTime(transaction.occurredAt) }}</span>
         <span
           v-if="categoryName"
           aria-hidden="true"
         >·</span>
         <span class="truncate">{{ categoryName }}</span>
+        <template v-if="walletName">
+          <span aria-hidden="true">·</span>
+          <span class="truncate">{{ walletName }}</span>
+        </template>
       </div>
     </div>
     <span

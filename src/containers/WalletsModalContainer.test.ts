@@ -19,10 +19,10 @@ const wallet1Url = `/api/finances/wallets/${wallet1.id}`
 
 const duplicateNameResponse = () => HttpResponse.json({ error: 'Test duplicate error' }, { status: 409 })
 
-const mountWalletsModalContainer = async () => {
+const mountWalletsModalContainer = async (queryClient = createQueryClient()) => {
   const wrapper = mount(WalletsModalContainer, {
     attachTo: document.body,
-    global: { plugins: [[VueQueryPlugin, { queryClient: createQueryClient() }]] },
+    global: { plugins: [[VueQueryPlugin, { queryClient }]] },
   })
   await flushPromises()
   return wrapper
@@ -344,6 +344,24 @@ describe('WalletsModalContainer', () => {
       await vi.waitFor(() =>
         expect(document.activeElement).toBe(getButtonByText(wrapper, 'お財布を追加').element))
       expect(listedNames(wrapper)).toEqual(['テストお財布2'])
+    })
+
+    it('marks the cached transactions stale once the wallet is deleted', async () => {
+      server.use(
+        http.get(walletsUrl, () => HttpResponse.json(listedWallets), { once: true }),
+        http.get(walletsUrl, () => HttpResponse.json([wallet2])),
+        http.delete(wallet1Url, () => new HttpResponse(null, { status: 204 })),
+      )
+      const queryClient = createQueryClient()
+      const transactionsQueryKey = ['finances', 'transactions', '2026-09']
+      queryClient.setQueryData(transactionsQueryKey, [])
+      const wrapper = await mountWalletsModalContainer(queryClient)
+
+      await wrapper.get('[aria-label="テストお財布1を削除"]').trigger('click')
+      await getButtonByText(wrapper, '削除').trigger('click')
+      await flushPromises()
+
+      expect(queryClient.getQueryState(transactionsQueryKey)?.isInvalidated).toBe(true)
     })
 
     it('keeps the confirmation with its delete button focused when the wallet cannot be deleted', async () => {
