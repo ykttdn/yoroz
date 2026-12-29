@@ -317,6 +317,7 @@ describe('/api/finances', () => {
       ['a body without categoryId', { ...body, categoryId: undefined }, 'categoryId must be a category ID or null'],
       ['a zero categoryId', { ...body, categoryId: 0 }, 'categoryId must be a category ID or null'],
       ['a categoryId as a string', { ...body, categoryId: '1' }, 'categoryId must be a category ID or null'],
+      ['a body without walletId', { ...body, walletId: undefined }, 'walletId must be a wallet ID or null'],
       ['a zero walletId', { ...body, walletId: 0 }, 'walletId must be a wallet ID or null'],
       ['a walletId as a string', { ...body, walletId: '1' }, 'walletId must be a wallet ID or null'],
       ['a body without memo', { ...body, memo: undefined }, 'memo must be a string'],

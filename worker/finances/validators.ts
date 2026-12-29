@@ -60,8 +60,7 @@ export const transactionBodyValidator = zValidator(
       .nullable(),
     walletId: z.int({ error: WALLET_ID_ERROR })
       .positive({ error: WALLET_ID_ERROR })
-      .nullable()
-      .default(null),
+      .nullable(),
     memo: z.string({ error: 'memo must be a string' })
       .max(MAX_MEMO_LENGTH, { error: `memo must be at most ${MAX_MEMO_LENGTH} characters` }),
   }, { error: 'The body must be a JSON object' }),

@@ -6,6 +6,7 @@ import { useRoute } from 'vue-router'
 import { api } from '../api'
 import MonthlyFinances from '../components/MonthlyFinances.vue'
 import { useCategoriesQuery } from '../composables/useCategoriesQuery'
+import { useWalletsQuery } from '../composables/useWalletsQuery'
 import CategoriesModalContainer from '../containers/CategoriesModalContainer.vue'
 import DeleteTransactionModalContainer from '../containers/DeleteTransactionModalContainer.vue'
 import TransactionModalContainer from '../containers/TransactionModalContainer.vue'
@@ -54,6 +55,8 @@ const { data: transactions, isPending, isError } = useQuery(() => {
 })
 
 const { data: categories, isLoadingError: isCategoriesLoadingError } = useCategoriesQuery()
+
+const { data: wallets, isLoadingError: isWalletsLoadingError } = useWalletsQuery()
 </script>
 
 <template>
@@ -65,6 +68,8 @@ const { data: categories, isLoadingError: isCategoriesLoadingError } = useCatego
     :is-error="isError"
     :categories="categories"
     :is-categories-loading-error="isCategoriesLoadingError"
+    :wallets="wallets"
+    :is-wallets-loading-error="isWalletsLoadingError"
     @add="isAddingTransaction = true"
     @manage-categories="isManagingCategories = true"
     @manage-wallets="isManagingWallets = true"

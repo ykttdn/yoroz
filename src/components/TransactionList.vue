@@ -3,10 +3,14 @@ import { computed } from 'vue'
 
 import { formatSignedAmount, netAmountOf } from '../finances/amount'
 import { formatDay } from '../finances/datetime'
-import type { Category, Transaction } from '../types'
+import type { Category, Transaction, Wallet } from '../types'
 import TransactionListItem from './TransactionListItem.vue'
 
-const props = defineProps<{ transactions: Transaction[], categories: Category[] | undefined }>()
+const props = defineProps<{
+  transactions: Transaction[]
+  categories: Category[] | undefined
+  wallets: Wallet[] | undefined
+}>()
 
 const emit = defineEmits<{ edit: [transaction: Transaction], delete: [transaction: Transaction] }>()
 
@@ -18,6 +22,11 @@ const categoryNameOf = ({ categoryId }: Transaction) =>
 
 const categoryEmojiOf = ({ categoryId }: Transaction) =>
   categoryId === null ? null : (categoriesById.value.get(categoryId)?.emoji ?? null)
+
+const walletsById = computed(() => new Map((props.wallets ?? []).map(wallet => [wallet.id, wallet])))
+
+const walletNameOf = ({ walletId }: Transaction) =>
+  walletId === null ? '' : (walletsById.value.get(walletId)?.name ?? '')
 
 // Each transaction is matched only against the group added last, not every group so far, since the API returns the
 // transactions newest first and a day's transactions are always next to each other
@@ -58,6 +67,7 @@ const transactionsByDay = computed(() =>
           :transaction="transaction"
           :category-name="categoryNameOf(transaction)"
           :category-emoji="categoryEmojiOf(transaction)"
+          :wallet-name="walletNameOf(transaction)"
           @edit="emit('edit', transaction)"
           @delete="emit('delete', transaction)"
         />

@@ -7,12 +7,16 @@ import { MAX_MEMO_LENGTH } from '../../worker/finances/limits'
 import { createQueryClient } from '../queryClient'
 import { getButtonByText, pressEscape } from '../test/helpers'
 import { readJsonBodies, recordSentRequests, server } from '../test/setup'
-import type { Category, Transaction } from '../types'
+import type { Category, Transaction, Wallet } from '../types'
 import TransactionModalContainer from './TransactionModalContainer.vue'
 
 const expenseCategory: Category = { id: 1, name: 'テスト支出カテゴリ', kind: 'expense', emoji: null }
 const incomeCategory: Category = { id: 2, name: 'テスト収入カテゴリ', kind: 'income', emoji: null }
 const listedCategories = [expenseCategory, incomeCategory]
+
+const wallet1: Wallet = { id: 1, name: 'テストお財布1' }
+const wallet2: Wallet = { id: 2, name: 'テストお財布2' }
+const listedWallets = [wallet1, wallet2]
 
 // 1 a.m. on October 1 in Japan time, while it is still September in UTC
 const transactionToEdit: Transaction = {
@@ -21,11 +25,12 @@ const transactionToEdit: Transaction = {
   kind: 'expense',
   amount: 9999,
   categoryId: expenseCategory.id,
-  walletId: null,
+  walletId: wallet1.id,
   memo: '編集前のテストメモ',
 }
 
 const categoriesUrl = '/api/finances/categories'
+const walletsUrl = '/api/finances/wallets'
 const transactionsUrl = '/api/finances/transactions'
 const transactionToEditUrl = `/api/finances/transactions/${transactionToEdit.id}`
 
@@ -37,6 +42,10 @@ const chosenCategoryName = (wrapper: ReturnType<typeof mountTransactionModalCont
 
 const listedCategoryNames = (wrapper: ReturnType<typeof mountTransactionModalContainer>) =>
   wrapper.findAll('#transaction-category label').map(label => label.text())
+
+const chosenWalletName = (wrapper: ReturnType<typeof mountTransactionModalContainer>) =>
+  wrapper.findAll('#transaction-wallet label')
+    .find(label => label.get<HTMLInputElement>('input').element.checked)?.text()
 
 const mountTransactionModalContainer = (props: { transaction?: Transaction } = {}, queryClient = createQueryClient()) =>
   mount(TransactionModalContainer, {
@@ -57,6 +66,7 @@ const filledFormBody = {
   kind: 'income',
   amount: 1111,
   categoryId: null,
+  walletId: null,
   memo: 'テストメモ',
 }
 
@@ -69,6 +79,7 @@ describe('TransactionModalContainer', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-08-31T15:00:30Z'))
+    server.use(http.get(walletsUrl, () => HttpResponse.json([])))
   })
 
   afterEach(() => {
@@ -76,7 +87,7 @@ describe('TransactionModalContainer', () => {
   })
 
   describe('adding a transaction', () => {
-    it('opens as an expense at the current minute in Japan time, without a category, amount or memo', () => {
+    it('opens as an expense at the current minute in Japan time, with every other field empty', () => {
       server.use(http.get(categoriesUrl, () => delay('infinite')))
       const wrapper = mountTransactionModalContainer()
 
@@ -85,6 +96,7 @@ describe('TransactionModalContainer', () => {
       expect(wrapper.get<HTMLInputElement>('#transaction-amount').element.value).toBe('')
       expect(wrapper.get<HTMLInputElement>('#transaction-occurred-at').element.value).toBe('2026-09-01T00:00')
       expect(chosenCategoryName(wrapper)).toBe('未分類')
+      expect(chosenWalletName(wrapper)).toBe('未指定')
       expect(wrapper.get<HTMLTextAreaElement>('#transaction-memo').element.value).toBe('')
     })
 
@@ -130,7 +142,10 @@ describe('TransactionModalContainer', () => {
 
   describe('editing a transaction', () => {
     it('opens with the values of the transaction to edit, its time in Japan time', async () => {
-      server.use(http.get(categoriesUrl, () => HttpResponse.json(listedCategories)))
+      server.use(
+        http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
+        http.get(walletsUrl, () => HttpResponse.json(listedWallets)),
+      )
       const wrapper = mountTransactionModalContainer({ transaction: transactionToEdit })
       await flushPromises()
 
@@ -139,6 +154,7 @@ describe('TransactionModalContainer', () => {
       expect(wrapper.get<HTMLInputElement>('#transaction-amount').element.value).toBe('9999')
       expect(wrapper.get<HTMLInputElement>('#transaction-occurred-at').element.value).toBe('2026-10-01T01:00')
       expect(chosenCategoryName(wrapper)).toBe('テスト支出カテゴリ')
+      expect(chosenWalletName(wrapper)).toBe('テストお財布1')
       expect(wrapper.get<HTMLTextAreaElement>('#transaction-memo').element.value).toBe('編集前のテストメモ')
     })
 
@@ -154,7 +170,7 @@ describe('TransactionModalContainer', () => {
       await wrapper.get('form').trigger('submit')
 
       await vi.waitFor(() => expect(wrapper.get<HTMLDialogElement>('dialog').element.open).toBe(false))
-      expect(await readJsonBodies(sentRequests, 'PUT')).toEqual([filledFormBody])
+      expect(await readJsonBodies(sentRequests, 'PUT')).toEqual([{ ...filledFormBody, walletId: wallet1.id }])
       expect(wrapper.emitted('close')).toHaveLength(1)
     })
 
@@ -279,23 +295,29 @@ describe('TransactionModalContainer', () => {
       expect(chosenCategoryName(wrapper)).toBe('テスト収入カテゴリ')
     })
 
-    it('takes the transaction out of the category and says so when the category was already deleted', async () => {
+    it('shows the category as unknown and saves the one chosen instead when it was already deleted', async () => {
       server.use(
-        http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
+        http.get(categoriesUrl, () => HttpResponse.json(listedCategories), { once: true }),
+        http.get(categoriesUrl, () => HttpResponse.json([incomeCategory])),
+        http.get(walletsUrl, () => HttpResponse.json(listedWallets)),
         http.put(transactionToEditUrl, () =>
-          HttpResponse.json({ error: 'Test category error' }, { status: 409 }), { once: true }),
+          HttpResponse.json({ error: 'Test conflict error' }, { status: 409 }), { once: true }),
         http.put(transactionToEditUrl, () => HttpResponse.json(transactionToEdit)),
       )
       const sentRequests = recordSentRequests()
       const wrapper = mountTransactionModalContainer({ transaction: transactionToEdit })
+      await flushPromises()
 
       await wrapper.get('form').trigger('submit')
 
       await vi.waitFor(() =>
-        expect(wrapper.get('[role="alert"]').text()).toBe('選んだカテゴリはすでに削除されています。'))
+        expect(wrapper.get('[role="alert"]').text())
+          .toBe('選んだカテゴリまたはお財布はすでに削除されています。選び直してください。'))
       expect(wrapper.get<HTMLDialogElement>('dialog').element.open).toBe(true)
-      expect(chosenCategoryName(wrapper)).toBe('未分類')
+      expect(chosenCategoryName(wrapper)).toBe('不明なカテゴリ')
+      expect(chosenWalletName(wrapper)).toBe('テストお財布1')
 
+      await wrapper.findAll('#transaction-category input')[0].setValue()
       await wrapper.get('form').trigger('submit')
 
       await vi.waitFor(() => expect(wrapper.get<HTMLDialogElement>('dialog').element.open).toBe(false))
@@ -316,6 +338,88 @@ describe('TransactionModalContainer', () => {
       await wrapper.get('form').trigger('submit')
 
       await vi.waitFor(() => expect(queryClient.getQueryState(transactionsQueryKey)?.isInvalidated).toBe(true))
+    })
+  })
+
+  describe('choosing a wallet', () => {
+    it('offers "未指定" first, then the wallets in the order the API returns them', async () => {
+      server.use(
+        http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
+        http.get(walletsUrl, () => HttpResponse.json(listedWallets)),
+      )
+      const wrapper = mountTransactionModalContainer()
+      await flushPromises()
+
+      expect(wrapper.findAll('#transaction-wallet label').map(label => label.text()))
+        .toEqual(['未指定', 'テストお財布1', 'テストお財布2'])
+    })
+
+    it('saves the wallet chosen', async () => {
+      server.use(
+        http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
+        http.get(walletsUrl, () => HttpResponse.json(listedWallets)),
+        http.post(transactionsUrl, () => HttpResponse.json(addedTransaction, { status: 201 })),
+      )
+      const sentRequests = recordSentRequests()
+      const wrapper = mountTransactionModalContainer()
+
+      await fillForm(wrapper)
+      await flushPromises()
+      await wrapper.get(`#transaction-wallet input[value="${wallet2.id}"]`).setValue()
+      await wrapper.get('form').trigger('submit')
+
+      await vi.waitFor(() => expect(wrapper.get<HTMLDialogElement>('dialog').element.open).toBe(false))
+      expect((await readJsonBodies<TransactionBody>(sentRequests, 'POST')).map(body => body.walletId))
+        .toEqual([wallet2.id])
+    })
+
+    it('shows the wallet of the transaction to edit as loading until the wallets arrive', () => {
+      server.use(
+        http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
+        http.get(walletsUrl, () => delay('infinite')),
+      )
+      const wrapper = mountTransactionModalContainer({ transaction: transactionToEdit })
+
+      expect(chosenWalletName(wrapper)).toBe('読み込み中…')
+    })
+
+    it('keeps the wallet of the transaction to edit and says so when fetching the wallets fails', async () => {
+      server.use(
+        http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
+        http.get(walletsUrl, () => new HttpResponse(null, { status: 500 })),
+        http.put(transactionToEditUrl, () => HttpResponse.json(transactionToEdit)),
+      )
+      const sentRequests = recordSentRequests()
+      const wrapper = mountTransactionModalContainer({ transaction: transactionToEdit })
+      await flushPromises()
+
+      expect(chosenWalletName(wrapper)).toBe('選択中のお財布')
+      expect(wrapper.text()).toContain('お財布を読み込めませんでした。')
+
+      await wrapper.get('form').trigger('submit')
+
+      await vi.waitFor(() => expect(wrapper.get<HTMLDialogElement>('dialog').element.open).toBe(false))
+      expect((await readJsonBodies<TransactionBody>(sentRequests, 'PUT')).map(body => body.walletId))
+        .toEqual([wallet1.id])
+    })
+
+    it('shows the wallet as unknown and keeps the category when the wallet was already deleted', async () => {
+      server.use(
+        http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
+        http.get(walletsUrl, () => HttpResponse.json(listedWallets), { once: true }),
+        http.get(walletsUrl, () => HttpResponse.json([wallet2])),
+        http.put(transactionToEditUrl, () => HttpResponse.json({ error: 'Test conflict error' }, { status: 409 })),
+      )
+      const wrapper = mountTransactionModalContainer({ transaction: transactionToEdit })
+      await flushPromises()
+
+      await wrapper.get('form').trigger('submit')
+
+      await vi.waitFor(() =>
+        expect(wrapper.get('[role="alert"]').text())
+          .toBe('選んだカテゴリまたはお財布はすでに削除されています。選び直してください。'))
+      expect(chosenWalletName(wrapper)).toBe('不明なお財布')
+      expect(chosenCategoryName(wrapper)).toBe('テスト支出カテゴリ')
     })
   })
 
