@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { computed, nextTick, useTemplateRef } from 'vue'
 
+import { MAX_CATEGORY_NAME_LENGTH } from '../../worker/finances/limits'
 import close18IconUrl from '../assets/icons/close-1.8.svg?no-inline'
 import pencilIconUrl from '../assets/icons/pencil.svg?no-inline'
 import plusIconUrl from '../assets/icons/plus.svg?no-inline'
 import trashIconUrl from '../assets/icons/trash.svg?no-inline'
 import type { Category } from '../types'
-import CategoryForm from './CategoryForm.vue'
+import EmojiPickerButton from './EmojiPickerButton.vue'
 import ModalDialog from './ModalDialog.vue'
+import NameForm from './NameForm.vue'
 
 export type CategoryAction = { action: 'add' } | { action: 'edit' | 'delete', category: Category }
 
@@ -187,17 +189,22 @@ defineExpose({
               'bg-red-50': isConfirmingDelete(category),
             }"
           >
-            <CategoryForm
+            <NameForm
               v-if="isEditing(category)"
               v-model:name="categoryName"
-              v-model:emoji="categoryEmoji"
-              :emoji-button-label="`${category.name}の絵文字を選ぶ`"
+              :max-length="MAX_CATEGORY_NAME_LENGTH"
               :input-label="`${category.name}の新しい名前`"
               submit-label="保存"
               :is-pending="isRequestPending"
               @submit="emit('update', category)"
               @cancel="cancelActionAndFocus(editButtonId(category))"
-            />
+            >
+              <EmojiPickerButton
+                v-model="categoryEmoji"
+                :label="`${category.name}の絵文字を選ぶ`"
+                :is-pending="isRequestPending"
+              />
+            </NameForm>
             <template v-else-if="isConfirmingDelete(category)">
               <span class="min-w-0 grow text-sm leading-normal wrap-break-word">「{{ category.name }}」を削除しますか？</span>
               <button
@@ -269,16 +276,21 @@ defineExpose({
             v-if="currentAction?.action === 'add'"
             class="flex min-h-14 items-center bg-slate-50 py-1.5 pr-1 pl-2.5 first:rounded-t-[15px] last:rounded-b-[15px]"
           >
-            <CategoryForm
+            <NameForm
               v-model:name="categoryName"
-              v-model:emoji="categoryEmoji"
-              emoji-button-label="新しいカテゴリの絵文字を選ぶ"
+              :max-length="MAX_CATEGORY_NAME_LENGTH"
               input-label="新しいカテゴリの名前"
               submit-label="追加"
               :is-pending="isRequestPending"
               @submit="emit('add')"
               @cancel="cancelActionAndFocus(addButtonId)"
-            />
+            >
+              <EmojiPickerButton
+                v-model="categoryEmoji"
+                label="新しいカテゴリの絵文字を選ぶ"
+                :is-pending="isRequestPending"
+              />
+            </NameForm>
           </li>
         </ul>
         <button
