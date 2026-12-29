@@ -9,12 +9,14 @@ import { useCategoriesQuery } from '../composables/useCategoriesQuery'
 import CategoriesModalContainer from '../containers/CategoriesModalContainer.vue'
 import DeleteTransactionModalContainer from '../containers/DeleteTransactionModalContainer.vue'
 import TransactionModalContainer from '../containers/TransactionModalContainer.vue'
+import WalletsModalContainer from '../containers/WalletsModalContainer.vue'
 import { currentYearMonth, isListableYearMonth } from '../finances/datetime'
 import type { Transaction } from '../types'
 
 const route = useRoute()
 
 const isManagingCategories = ref(false)
+const isManagingWallets = ref(false)
 const isAddingTransaction = ref(false)
 const transactionToEdit = ref<Transaction>()
 const transactionToDelete = ref<Transaction>()
@@ -65,6 +67,7 @@ const { data: categories, isLoadingError: isCategoriesLoadingError } = useCatego
     :is-categories-loading-error="isCategoriesLoadingError"
     @add="isAddingTransaction = true"
     @manage-categories="isManagingCategories = true"
+    @manage-wallets="isManagingWallets = true"
     @edit="transactionToEdit = $event"
     @delete="transactionToDelete = $event"
   />
@@ -72,6 +75,12 @@ const { data: categories, isLoadingError: isCategoriesLoadingError } = useCatego
     <CategoriesModalContainer
       v-if="isManagingCategories"
       @close="isManagingCategories = false"
+    />
+  </Transition>
+  <Transition>
+    <WalletsModalContainer
+      v-if="isManagingWallets"
+      @close="isManagingWallets = false"
     />
   </Transition>
   <Transition>

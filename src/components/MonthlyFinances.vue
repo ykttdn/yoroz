@@ -4,6 +4,7 @@ import { useTemplateRef } from 'vue'
 import { MAX_YEAR, MIN_YEAR } from '../../worker/finances/datetime'
 import plusIconUrl from '../assets/icons/plus.svg?no-inline'
 import tagIconUrl from '../assets/icons/tag.svg?no-inline'
+import walletIconUrl from '../assets/icons/wallet.svg?no-inline'
 import { transactionMenuButtonId } from '../finances/transactionMenu'
 import type { Category, Transaction } from '../types'
 import MonthNav from './MonthNav.vue'
@@ -22,6 +23,7 @@ const { yearMonth, transactions, isPending, isError, categories, isCategoriesLoa
 const emit = defineEmits<{
   'add': []
   'manage-categories': []
+  'manage-wallets': []
   'edit': [transaction: Transaction]
   'delete': [transaction: Transaction]
 }>()
@@ -47,7 +49,7 @@ defineExpose({ focusAfterModalClose })
   <!-- pb-26 keeps the fixed add button on narrow screens from covering the last transaction -->
   <div class="mx-auto flex max-w-280 flex-wrap items-start gap-6 pt-2 pb-26 md:gap-8 md:px-8 md:pt-8 md:pb-12">
     <div class="@container flex min-w-0 basis-full flex-col gap-4 px-5 md:flex-[1_1_280px] md:rounded-[20px] md:bg-sky-50 md:p-5">
-      <div class="flex items-center justify-between gap-4">
+      <div class="flex items-center justify-between gap-2">
         <h1 class="text-2xl font-bold tracking-[0.02em] md:text-[28px]">
           <RouterLink
             :to="{ query: {} }"
@@ -56,19 +58,34 @@ defineExpose({ focusAfterModalClose })
             家計簿
           </RouterLink>
         </h1>
-        <button
-          type="button"
-          class="flex h-11 cursor-pointer items-center gap-1.5 rounded-full bg-slate-200 px-3.5 text-sm font-medium hover:bg-slate-300 md:hidden"
-          @click="emit('manage-categories')"
-        >
-          <svg
-            class="size-4"
-            aria-hidden="true"
+        <div class="flex gap-2 md:hidden">
+          <button
+            type="button"
+            class="flex h-11 cursor-pointer items-center gap-1.5 rounded-full bg-slate-200 px-2.5 text-sm font-medium hover:bg-slate-300"
+            @click="emit('manage-categories')"
           >
-            <use :href="`${tagIconUrl}#icon`" />
-          </svg>
-          カテゴリ
-        </button>
+            <svg
+              class="size-4"
+              aria-hidden="true"
+            >
+              <use :href="`${tagIconUrl}#icon`" />
+            </svg>
+            カテゴリ
+          </button>
+          <button
+            type="button"
+            class="flex h-11 cursor-pointer items-center gap-1.5 rounded-full bg-slate-200 px-2.5 text-sm font-medium hover:bg-slate-300"
+            @click="emit('manage-wallets')"
+          >
+            <svg
+              class="size-4"
+              aria-hidden="true"
+            >
+              <use :href="`${walletIconUrl}#icon`" />
+            </svg>
+            お財布
+          </button>
+        </div>
       </div>
       <MonthNav
         v-if="yearMonth !== undefined"
@@ -106,6 +123,19 @@ defineExpose({ focusAfterModalClose })
           <use :href="`${tagIconUrl}#icon`" />
         </svg>
         カテゴリを管理
+      </button>
+      <button
+        type="button"
+        class="hidden h-12 cursor-pointer items-center justify-center gap-2 rounded-xl bg-slate-200 text-[15px] font-medium hover:bg-slate-300 md:flex"
+        @click="emit('manage-wallets')"
+      >
+        <svg
+          class="size-4"
+          aria-hidden="true"
+        >
+          <use :href="`${walletIconUrl}#icon`" />
+        </svg>
+        お財布を管理
       </button>
     </div>
     <div class="flex min-w-0 basis-full flex-col gap-4 md:flex-[999_1_560px]">

@@ -403,6 +403,16 @@ describe('FinancesView', () => {
     expect(wrapper.get('#categories-modal-title').text()).toBe('カテゴリ')
   })
 
+  it('opens the wallet modal from the wallet button', async () => {
+    stubTransactions({ month: '2026-09', transactions: [] })
+    server.use(http.get('/api/finances/wallets', () => HttpResponse.json([])))
+    const { wrapper } = await mountFinancesViewAt('/finances?month=2026-09')
+
+    await getButtonByText(wrapper, 'お財布を管理').trigger('click')
+
+    expect(wrapper.get('#wallets-modal-title').text()).toBe('お財布')
+  })
+
   it('fetches the month again once a transaction is added from the modal', async () => {
     stubTransactionsFetchedAgain({
       month: '2026-09',
