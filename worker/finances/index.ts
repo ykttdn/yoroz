@@ -30,14 +30,7 @@ import {
 
 const DUPLICATE_CATEGORY_NAME_ERROR = 'A category with this name already exists'
 const DUPLICATE_WALLET_NAME_ERROR = 'A wallet with this name already exists'
-const UNAVAILABLE_CATEGORY_ERROR = 'No category of the same kind has this ID'
-
-// Returns false for a null categoryId so that a foreign key violation of a transaction without a category isn't taken
-// for a violation of the foreign key to categories. SQLite checks the foreign key to categories only when category_id
-// isn't null, so the violation comes from the foreign key to users, which raises the same error. The foreign key to
-// categories is violated when no category of the same user and the same kind has the categoryId
-const isCategoryForeignKeyViolation = (error: unknown, categoryId: number | null) =>
-  categoryId !== null && isForeignKeyViolation(error)
+const UNAVAILABLE_CATEGORY_OR_WALLET_ERROR = 'The category or the wallet is not available'
 
 const finances = new Hono<AppEnv>()
   .get('/transactions', monthQueryValidator, async (c) => {
@@ -45,28 +38,26 @@ const finances = new Hono<AppEnv>()
     return c.json(transactions)
   })
   .post('/transactions', jsonValidator, transactionBodyValidator, async (c) => {
-    const body = c.req.valid('json')
     try {
-      const transaction = await createTransaction(db, c.get('user').id, body)
+      const transaction = await createTransaction(db, c.get('user').id, c.req.valid('json'))
       return c.json(transaction, 201)
     } catch (error) {
-      if (isCategoryForeignKeyViolation(error, body.categoryId)) {
-        return c.json({ error: UNAVAILABLE_CATEGORY_ERROR }, 409)
+      if (isForeignKeyViolation(error)) {
+        return c.json({ error: UNAVAILABLE_CATEGORY_OR_WALLET_ERROR }, 409)
       }
       throw error
     }
   })
   .put('/transactions/:id', idParamValidator, jsonValidator, transactionBodyValidator, async (c) => {
-    const body = c.req.valid('json')
     try {
-      const transaction = await updateTransaction(db, c.get('user').id, c.req.valid('param').id, body)
+      const transaction = await updateTransaction(db, c.get('user').id, c.req.valid('param').id, c.req.valid('json'))
       if (!transaction) {
         return c.json({ error: 'Not found' }, 404)
       }
       return c.json(transaction)
     } catch (error) {
-      if (isCategoryForeignKeyViolation(error, body.categoryId)) {
-        return c.json({ error: UNAVAILABLE_CATEGORY_ERROR }, 409)
+      if (isForeignKeyViolation(error)) {
+        return c.json({ error: UNAVAILABLE_CATEGORY_OR_WALLET_ERROR }, 409)
       }
       throw error
     }

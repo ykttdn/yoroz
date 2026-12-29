@@ -9,6 +9,7 @@ const transactionColumns = {
   kind: transactions.kind,
   amount: transactions.amount,
   categoryId: transactions.categoryId,
+  walletId: transactions.walletId,
   memo: transactions.memo,
 }
 
@@ -28,7 +29,7 @@ export const listTransactions = (
 
 type TransactionValues = Pick<
   typeof transactions.$inferInsert,
-  'occurredAt' | 'kind' | 'amount' | 'categoryId' | 'memo'
+  'occurredAt' | 'kind' | 'amount' | 'categoryId' | 'walletId' | 'memo'
 >
 
 export const createTransaction = async (db: DrizzleD1Database, userId: number, values: TransactionValues) => {
@@ -137,7 +138,13 @@ export const updateWallet = async (db: DrizzleD1Database, userId: number, id: nu
 }
 
 export const deleteWallet = async (db: DrizzleD1Database, userId: number, id: number) => {
-  await db.delete(wallets).where(and(eq(wallets.id, id), eq(wallets.userId, userId)))
+  await db.batch([
+    db.update(transactions)
+      .set({ walletId: null })
+      .where(and(eq(transactions.userId, userId), eq(transactions.walletId, id))),
+    db.delete(wallets)
+      .where(and(eq(wallets.id, id), eq(wallets.userId, userId))),
+  ])
 }
 
 export const isForeignKeyViolation = (error: unknown) =>

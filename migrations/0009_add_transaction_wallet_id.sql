@@ -1,0 +1,1 @@
+ALTER TABLE `transactions` ADD `wallet_id` integer;

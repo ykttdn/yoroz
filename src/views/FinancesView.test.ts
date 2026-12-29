@@ -16,6 +16,7 @@ const expenseOnOctober1: Transaction = {
   kind: 'expense',
   amount: 4444,
   categoryId: null,
+  walletId: null,
   memo: 'テストメモ4',
 }
 const expenseOnSeptember2: Transaction = {
@@ -24,6 +25,7 @@ const expenseOnSeptember2: Transaction = {
   kind: 'expense',
   amount: 3333,
   categoryId: null,
+  walletId: null,
   memo: 'テストメモ3',
 }
 const expenseOnSeptember1: Transaction = {
@@ -32,6 +34,7 @@ const expenseOnSeptember1: Transaction = {
   kind: 'expense',
   amount: 2222,
   categoryId: null,
+  walletId: null,
   memo: 'テストメモ2',
 }
 const incomeAtStartOfSeptember: Transaction = {
@@ -40,6 +43,7 @@ const incomeAtStartOfSeptember: Transaction = {
   kind: 'income',
   amount: 1111,
   categoryId: null,
+  walletId: null,
   memo: '',
 }
 

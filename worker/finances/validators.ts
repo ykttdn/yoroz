@@ -42,6 +42,7 @@ const OCCURRED_AT_YEAR_ERROR = `occurredAt must be in the years ${MIN_YEAR} to $
 const KIND_ERROR = 'kind must be expense or income'
 const AMOUNT_ERROR = `amount must be an integer from 1 to ${MAX_AMOUNT}`
 const CATEGORY_ID_ERROR = 'categoryId must be a category ID or null'
+const WALLET_ID_ERROR = 'walletId must be a wallet ID or null'
 
 export const transactionBodyValidator = zValidator(
   'json',
@@ -57,6 +58,10 @@ export const transactionBodyValidator = zValidator(
     categoryId: z.int({ error: CATEGORY_ID_ERROR })
       .positive({ error: CATEGORY_ID_ERROR })
       .nullable(),
+    walletId: z.int({ error: WALLET_ID_ERROR })
+      .positive({ error: WALLET_ID_ERROR })
+      .nullable()
+      .default(null),
     memo: z.string({ error: 'memo must be a string' })
       .max(MAX_MEMO_LENGTH, { error: `memo must be at most ${MAX_MEMO_LENGTH} characters` }),
   }, { error: 'The body must be a JSON object' }),
