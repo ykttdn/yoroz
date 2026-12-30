@@ -44,6 +44,11 @@ INSERT INTO transactions (user_id, occurred_at, kind, amount, memo, created_at, 
   ((SELECT min(id) FROM users), strftime('%s', 'now', '+9 hours', 'start of month', '+9 days', '+15:20', '-9 hours') * 1000, 'income', 5000, '臨時収入', strftime('%s', 'now') * 1000, strftime('%s', 'now') * 1000),
   ((SELECT min(id) FROM users), strftime('%s', 'now', '+9 hours', 'start of month', '+10 days', '+21:00', '-9 hours') * 1000, 'expense', 2400, 'メモが長い明細。表の折り返しを確かめるために、ある程度の長さの文章を入れておく。', strftime('%s', 'now') * 1000, strftime('%s', 'now') * 1000);
 
+INSERT INTO transactions (user_id, occurred_at, kind, amount, point_amount, memo, created_at, updated_at) VALUES
+  ((SELECT min(id) FROM users), strftime('%s', 'now', '+9 hours', 'start of month', '+2 days', '+12:30', '-9 hours') * 1000, 'expense', 1000, 300, '一部ポイント払い', strftime('%s', 'now') * 1000, strftime('%s', 'now') * 1000),
+  ((SELECT min(id) FROM users), strftime('%s', 'now', '+9 hours', 'start of month', '+2 days', '+18:00', '-9 hours') * 1000, 'expense', 0, 0, '0 円の明細', strftime('%s', 'now') * 1000, strftime('%s', 'now') * 1000),
+  ((SELECT min(id) FROM users), strftime('%s', 'now', '+9 hours', 'start of month', '+3 days', '+12:30', '-9 hours') * 1000, 'expense', 500, 500, '全額ポイント払い（この日の収支は 0）', strftime('%s', 'now') * 1000, strftime('%s', 'now') * 1000);
+
 UPDATE transactions SET category_id = (
   SELECT id
   FROM categories

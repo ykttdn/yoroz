@@ -66,6 +66,7 @@ const filledFormBody = {
   occurredAt: '2026-08-31T15:00:00.000Z',
   kind: 'income',
   amount: 1111,
+  pointAmount: 0,
   categoryId: null,
   walletId: null,
   memo: 'テストメモ',
@@ -200,6 +201,126 @@ describe('TransactionModalContainer', () => {
       await vi.waitFor(() =>
         expect(wrapper.get('[role="alert"]').text()).toBe('この明細はすでに削除されています。'))
       expect(wrapper.get<HTMLDialogElement>('dialog').element.open).toBe(true)
+    })
+  })
+
+  it('accepts an amount of 0 but not an empty one', async () => {
+    server.use(http.get(categoriesUrl, () => delay('infinite')))
+    const wrapper = mountTransactionModalContainer()
+    const amountInput = wrapper.get<HTMLInputElement>('#transaction-amount')
+
+    expect(amountInput.element.validity.valid).toBe(false)
+
+    await amountInput.setValue('0')
+
+    expect(amountInput.element.validity.valid).toBe(true)
+  })
+
+  describe('entering a point amount', () => {
+    const transactionWithPoints: Transaction = { ...transactionToEdit, pointAmount: 333 }
+
+    it('replaces the button with an empty, focused input when the button is pressed', async () => {
+      server.use(http.get(categoriesUrl, () => delay('infinite')))
+      const wrapper = mountTransactionModalContainer()
+
+      expect(wrapper.find('#transaction-point-amount').exists()).toBe(false)
+
+      await getButtonByText(wrapper, 'ポイント利用を追加').trigger('click')
+      await flushPromises()
+
+      const pointAmountInput = wrapper.get<HTMLInputElement>('#transaction-point-amount')
+      expect(pointAmountInput.element.value).toBe('')
+      expect(document.activeElement).toBe(pointAmountInput.element)
+      expect(wrapper.text()).not.toContain('ポイント利用を追加')
+    })
+
+    it.each([
+      ['the point amount entered', '333', 333],
+      ['0 when the input is left empty', '', 0],
+    ])('saves %s', async (_, enteredValue, savedPointAmount) => {
+      server.use(
+        http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
+        http.post(transactionsUrl, () => HttpResponse.json(addedTransaction, { status: 201 })),
+      )
+      const sentRequests = recordSentRequests()
+      const wrapper = mountTransactionModalContainer()
+
+      await wrapper.get('#transaction-amount').setValue('1111')
+      await getButtonByText(wrapper, 'ポイント利用を追加').trigger('click')
+      await wrapper.get('#transaction-point-amount').setValue(enteredValue)
+      await wrapper.get('form').trigger('submit')
+
+      await vi.waitFor(() => expect(wrapper.get<HTMLDialogElement>('dialog').element.open).toBe(false))
+      expect((await readJsonBodies<TransactionBody>(sentRequests, 'POST')).map(body => body.pointAmount))
+        .toEqual([savedPointAmount])
+    })
+
+    it('accepts a point amount up to the amount', async () => {
+      server.use(http.get(categoriesUrl, () => delay('infinite')))
+      const wrapper = mountTransactionModalContainer({ transaction: transactionWithPoints })
+      const pointAmountInput = wrapper.get<HTMLInputElement>('#transaction-point-amount')
+
+      await wrapper.get('#transaction-amount').setValue('1111')
+      await pointAmountInput.setValue('1111')
+
+      expect(pointAmountInput.element.validity.valid).toBe(true)
+
+      await pointAmountInput.setValue('1112')
+
+      expect(pointAmountInput.element.validity.valid).toBe(false)
+    })
+
+    it('shows the point amount of the transaction to edit from the start', () => {
+      server.use(http.get(categoriesUrl, () => delay('infinite')))
+      const wrapper = mountTransactionModalContainer({ transaction: transactionWithPoints })
+
+      expect(wrapper.get<HTMLInputElement>('#transaction-point-amount').element.value).toBe('333')
+    })
+
+    it('shows the button instead of the input when the transaction to edit used no points', () => {
+      server.use(http.get(categoriesUrl, () => delay('infinite')))
+      const wrapper = mountTransactionModalContainer({ transaction: transactionToEdit })
+
+      expect(wrapper.find('#transaction-point-amount').exists()).toBe(false)
+      expect(wrapper.text()).toContain('ポイント利用を追加')
+    })
+
+    it('hides the button for income', async () => {
+      server.use(http.get(categoriesUrl, () => delay('infinite')))
+      const wrapper = mountTransactionModalContainer()
+
+      await wrapper.get('input[value="income"]').setValue()
+
+      expect(wrapper.text()).not.toContain('ポイント利用を追加')
+    })
+
+    it('hides the input for income and brings back the point amount entered when changed back', async () => {
+      server.use(http.get(categoriesUrl, () => delay('infinite')))
+      const wrapper = mountTransactionModalContainer({ transaction: transactionWithPoints })
+
+      await wrapper.get('#transaction-point-amount').setValue('444')
+      await wrapper.get('input[value="income"]').setValue()
+
+      expect(wrapper.find('#transaction-point-amount').exists()).toBe(false)
+
+      await wrapper.get('input[value="expense"]').setValue()
+
+      expect(wrapper.get<HTMLInputElement>('#transaction-point-amount').element.value).toBe('444')
+    })
+
+    it('saves 0 as the point amount when a transaction with points is changed to income', async () => {
+      server.use(
+        http.get(categoriesUrl, () => HttpResponse.json(listedCategories)),
+        http.put(transactionToEditUrl, () => HttpResponse.json(transactionToEdit)),
+      )
+      const sentRequests = recordSentRequests()
+      const wrapper = mountTransactionModalContainer({ transaction: transactionWithPoints })
+
+      await wrapper.get('input[value="income"]').setValue()
+      await wrapper.get('form').trigger('submit')
+
+      await vi.waitFor(() => expect(wrapper.get<HTMLDialogElement>('dialog').element.open).toBe(false))
+      expect((await readJsonBodies<TransactionBody>(sentRequests, 'PUT')).map(body => body.pointAmount)).toEqual([0])
     })
   })
 

@@ -298,15 +298,6 @@ describe('/api/finances', () => {
       expect(await res.json()).toEqual({ id: expect.any(Number), ...json })
     })
 
-    it('saves 0 as the pointAmount of a body without it', async () => {
-      const alice = await signedInUser('alice@example.com')
-
-      const res = await transactionsApi(alice).$post({ json: { ...body, pointAmount: undefined } })
-
-      expect(res.status).toBe(201)
-      expect(await res.json()).toEqual({ id: expect.any(Number), ...body, pointAmount: 0 })
-    })
-
     it('accepts the longest memo', async () => {
       const alice = await signedInUser('alice@example.com')
       const json = { ...body, memo: 'a'.repeat(200) }
@@ -345,6 +336,11 @@ describe('/api/finances', () => {
       ['a fractional amount', { ...body, amount: 1.5 }, 'amount must be an integer from 0 to 1000000'],
       ['an amount over the limit', { ...body, amount: 1_000_001 }, 'amount must be an integer from 0 to 1000000'],
       ['an amount as a string', { ...body, amount: '1200' }, 'amount must be an integer from 0 to 1000000'],
+      [
+        'a body without pointAmount',
+        { ...body, pointAmount: undefined },
+        'pointAmount must be an integer from 0 to the amount',
+      ],
       ['a negative pointAmount', { ...body, pointAmount: -1 }, 'pointAmount must be an integer from 0 to the amount'],
       [
         'a fractional pointAmount',

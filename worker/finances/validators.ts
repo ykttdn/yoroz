@@ -57,8 +57,7 @@ export const transactionBodyValidator = zValidator(
       .nonnegative({ error: AMOUNT_ERROR })
       .max(MAX_AMOUNT, { error: AMOUNT_ERROR }),
     pointAmount: z.int({ error: POINT_AMOUNT_ERROR })
-      .nonnegative({ error: POINT_AMOUNT_ERROR })
-      .default(0),
+      .nonnegative({ error: POINT_AMOUNT_ERROR }),
     categoryId: z.int({ error: CATEGORY_ID_ERROR })
       .positive({ error: CATEGORY_ID_ERROR })
       .nullable(),
