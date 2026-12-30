@@ -121,14 +121,14 @@ describe('/api/finances', () => {
   })
 
   describe('GET /api/finances/transactions', () => {
-    it('returns a transaction with its time in UTC, its category, and its wallet', async () => {
+    it('returns a transaction with its time in UTC, its point amount, its category, and its wallet', async () => {
       const alice = await signedInUser('alice@example.com')
-      const categoryId = await insertCategory(alice.id, 'Test category A', 'income')
+      const categoryId = await insertCategory(alice.id, 'Test category A', 'expense')
       const walletId = await insertWallet(alice.id, 'Test wallet A')
       const transactionId = await insertTransaction(
         alice.id,
         '2026-09-01T01:00:00.000Z',
-        { kind: 'income', amount: 300000, categoryId, walletId, memo: 'Salary' },
+        { kind: 'expense', amount: 1200, pointAmount: 300, categoryId, walletId, memo: 'Lunch' },
       )
 
       const res = await transactionsApi(alice).$get({ query: { month: '2026-09' } })
@@ -137,11 +137,12 @@ describe('/api/finances', () => {
       expect(await res.json()).toEqual([{
         id: transactionId,
         occurredAt: '2026-09-01T01:00:00.000Z',
-        kind: 'income',
-        amount: 300000,
+        kind: 'expense',
+        amount: 1200,
+        pointAmount: 300,
         categoryId,
         walletId,
-        memo: 'Salary',
+        memo: 'Lunch',
       }])
     })
 
@@ -215,6 +216,7 @@ describe('/api/finances', () => {
       occurredAt: '2026-09-27T01:30:00.000Z',
       kind: 'expense' as const,
       amount: 1200,
+      pointAmount: 300,
       categoryId: null,
       walletId: null,
       memo: 'Lunch',
@@ -266,6 +268,16 @@ describe('/api/finances', () => {
       expect(created).not.toMatchObject({ id: 999_999 })
     })
 
+    it('accepts a zero amount', async () => {
+      const alice = await signedInUser('alice@example.com')
+      const json = { ...body, amount: 0, pointAmount: 0 }
+
+      const res = await transactionsApi(alice).$post({ json })
+
+      expect(res.status).toBe(201)
+      expect(await res.json()).toEqual({ id: expect.any(Number), ...json })
+    })
+
     it('accepts the largest amount', async () => {
       const alice = await signedInUser('alice@example.com')
       const json = { ...body, amount: 1_000_000 }
@@ -274,6 +286,25 @@ describe('/api/finances', () => {
 
       expect(res.status).toBe(201)
       expect(await res.json()).toEqual({ id: expect.any(Number), ...json })
+    })
+
+    it('accepts a pointAmount equal to the amount', async () => {
+      const alice = await signedInUser('alice@example.com')
+      const json = { ...body, pointAmount: body.amount }
+
+      const res = await transactionsApi(alice).$post({ json })
+
+      expect(res.status).toBe(201)
+      expect(await res.json()).toEqual({ id: expect.any(Number), ...json })
+    })
+
+    it('saves 0 as the pointAmount of a body without it', async () => {
+      const alice = await signedInUser('alice@example.com')
+
+      const res = await transactionsApi(alice).$post({ json: { ...body, pointAmount: undefined } })
+
+      expect(res.status).toBe(201)
+      expect(await res.json()).toEqual({ id: expect.any(Number), ...body, pointAmount: 0 })
     })
 
     it('accepts the longest memo', async () => {
@@ -310,10 +341,27 @@ describe('/api/finances', () => {
         'occurredAt must be a UTC timestamp on the minute',
       ],
       ['an unknown kind', { ...body, kind: 'transfer' }, 'kind must be expense or income'],
-      ['a zero amount', { ...body, amount: 0 }, 'amount must be an integer from 1 to 1000000'],
-      ['a fractional amount', { ...body, amount: 1.5 }, 'amount must be an integer from 1 to 1000000'],
-      ['an amount over the limit', { ...body, amount: 1_000_001 }, 'amount must be an integer from 1 to 1000000'],
-      ['an amount as a string', { ...body, amount: '1200' }, 'amount must be an integer from 1 to 1000000'],
+      ['a negative amount', { ...body, amount: -1 }, 'amount must be an integer from 0 to 1000000'],
+      ['a fractional amount', { ...body, amount: 1.5 }, 'amount must be an integer from 0 to 1000000'],
+      ['an amount over the limit', { ...body, amount: 1_000_001 }, 'amount must be an integer from 0 to 1000000'],
+      ['an amount as a string', { ...body, amount: '1200' }, 'amount must be an integer from 0 to 1000000'],
+      ['a negative pointAmount', { ...body, pointAmount: -1 }, 'pointAmount must be an integer from 0 to the amount'],
+      [
+        'a fractional pointAmount',
+        { ...body, pointAmount: 1.5 },
+        'pointAmount must be an integer from 0 to the amount',
+      ],
+      [
+        'a pointAmount over the amount',
+        { ...body, pointAmount: body.amount + 1 },
+        'pointAmount must be an integer from 0 to the amount',
+      ],
+      [
+        'a pointAmount as a string',
+        { ...body, pointAmount: '300' },
+        'pointAmount must be an integer from 0 to the amount',
+      ],
+      ['a pointAmount for income', { ...body, kind: 'income' }, 'pointAmount must be 0 for income'],
       ['a body without categoryId', { ...body, categoryId: undefined }, 'categoryId must be a category ID or null'],
       ['a zero categoryId', { ...body, categoryId: 0 }, 'categoryId must be a category ID or null'],
       ['a categoryId as a string', { ...body, categoryId: '1' }, 'categoryId must be a category ID or null'],
@@ -365,6 +413,7 @@ describe('/api/finances', () => {
       occurredAt: '2026-09-28T03:00:00.000Z',
       kind: 'income' as const,
       amount: 5000,
+      pointAmount: 0,
       categoryId: null,
       walletId: null,
       memo: 'Refund',
@@ -377,7 +426,7 @@ describe('/api/finances', () => {
       const transactionId = await insertTransaction(
         alice.id,
         '2026-09-27T01:30:00.000Z',
-        { categoryId, walletId, memo: 'Lunch' },
+        { pointAmount: 300, categoryId, walletId, memo: 'Lunch' },
       )
 
       const res = await transactionsApi(alice)[':id'].$put({ param: { id: String(transactionId) }, json: body })
@@ -491,11 +540,11 @@ describe('/api/finances', () => {
 
       const res = await transactionsApi(alice)[':id'].$put({
         param: { id: String(transactionId) },
-        json: { ...body, amount: 0 },
+        json: { ...body, amount: -1 },
       })
 
       expect(res.status).toBe(400)
-      expect(await res.json()).toEqual({ error: 'amount must be an integer from 1 to 1000000' })
+      expect(await res.json()).toEqual({ error: 'amount must be an integer from 0 to 1000000' })
       const after = await transactionsApi(alice).$get({ query: { month: '2026-09' } })
       expect(await after.json()).toEqual(await before.json())
     })

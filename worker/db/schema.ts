@@ -42,6 +42,7 @@ export const transactions = sqliteTable('transactions', {
   occurredAt: integer('occurred_at', { mode: 'timestamp_ms' }).notNull(),
   kind: text({ enum: ['expense', 'income'] }).notNull(),
   amount: integer().notNull(),
+  pointAmount: integer('point_amount').notNull().default(0),
   categoryId: integer('category_id'),
   walletId: integer('wallet_id'),
   memo: text().notNull().default(''),
@@ -65,5 +66,7 @@ export const transactions = sqliteTable('transactions', {
   index('transactions_user_id_wallet_id').on(table.userId, table.walletId),
   index('transactions_user_occurred_at').on(table.userId, table.occurredAt),
   check('transactions_kind_check', sql`${table.kind} IN ('expense', 'income')`),
-  check('transactions_amount_check', sql`${table.amount} > 0`),
+  check('transactions_amount_check', sql`${table.amount} >= 0`),
+  check('transactions_point_amount_check', sql`${table.pointAmount} >= 0 AND ${table.pointAmount} <= ${table.amount}`),
+  check('transactions_income_point_amount_check', sql`${table.kind} = 'expense' OR ${table.pointAmount} = 0`),
 ])

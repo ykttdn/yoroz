@@ -40,7 +40,8 @@ export const jsonValidator = createMiddleware(async (c, next) => {
 const OCCURRED_AT_FORMAT_ERROR = 'occurredAt must be a UTC timestamp on the minute'
 const OCCURRED_AT_YEAR_ERROR = `occurredAt must be in the years ${MIN_YEAR} to ${MAX_YEAR} in Japan time`
 const KIND_ERROR = 'kind must be expense or income'
-const AMOUNT_ERROR = `amount must be an integer from 1 to ${MAX_AMOUNT}`
+const AMOUNT_ERROR = `amount must be an integer from 0 to ${MAX_AMOUNT}`
+const POINT_AMOUNT_ERROR = 'pointAmount must be an integer from 0 to the amount'
 const CATEGORY_ID_ERROR = 'categoryId must be a category ID or null'
 const WALLET_ID_ERROR = 'walletId must be a wallet ID or null'
 
@@ -53,8 +54,11 @@ export const transactionBodyValidator = zValidator(
       .transform(value => new Date(value)),
     kind: z.enum(transactions.kind.enumValues, { error: KIND_ERROR }),
     amount: z.int({ error: AMOUNT_ERROR })
-      .positive({ error: AMOUNT_ERROR })
+      .nonnegative({ error: AMOUNT_ERROR })
       .max(MAX_AMOUNT, { error: AMOUNT_ERROR }),
+    pointAmount: z.int({ error: POINT_AMOUNT_ERROR })
+      .nonnegative({ error: POINT_AMOUNT_ERROR })
+      .default(0),
     categoryId: z.int({ error: CATEGORY_ID_ERROR })
       .positive({ error: CATEGORY_ID_ERROR })
       .nullable(),
@@ -63,7 +67,11 @@ export const transactionBodyValidator = zValidator(
       .nullable(),
     memo: z.string({ error: 'memo must be a string' })
       .max(MAX_MEMO_LENGTH, { error: `memo must be at most ${MAX_MEMO_LENGTH} characters` }),
-  }, { error: 'The body must be a JSON object' }),
+  }, { error: 'The body must be a JSON object' })
+    .refine(({ amount, pointAmount }) => pointAmount <= amount, { error: POINT_AMOUNT_ERROR })
+    .refine(({ kind, pointAmount }) => kind === 'expense' || pointAmount === 0, {
+      error: 'pointAmount must be 0 for income',
+    }),
   (result, c) => {
     if (!result.success) {
       return c.json({ error: result.error.issues[0].message }, 400)

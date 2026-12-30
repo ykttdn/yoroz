@@ -14,6 +14,7 @@ const transactionToDelete: Transaction = {
   occurredAt: '2026-08-31T15:00:00.000Z',
   kind: 'expense',
   amount: 9999,
+  pointAmount: 0,
   categoryId: null,
   walletId: null,
   memo: 'テストメモ',

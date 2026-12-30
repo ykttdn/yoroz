@@ -24,6 +24,7 @@ const transactionToEdit: Transaction = {
   occurredAt: '2026-09-30T16:00:00.000Z',
   kind: 'expense',
   amount: 9999,
+  pointAmount: 0,
   categoryId: expenseCategory.id,
   walletId: wallet1.id,
   memo: '編集前のテストメモ',
