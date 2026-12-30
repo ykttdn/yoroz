@@ -133,7 +133,7 @@ describe('FinancesView', () => {
     expect(wrapper.find('[role="status"]').exists()).toBe(false)
     expect(wrapper.findAll('section').map(section => [
       section.get('h3').text(),
-      section.findAll('section > ul > li').map(row => row.findAll('p, div > span, li > span').map(cell => cell.text())),
+      section.findAll('section > ul > li').map(row => row.findAll('p, div > span').map(cell => cell.text())),
     ])).toEqual([
       ['9/2(水)', [['テストメモ3', '09:30', '·', '未分類', '−3,333円']]],
       ['9/1(火)', [['テストメモ2', '12:30', '·', '未分類', '−2,222円'], ['00:00', '·', '未分類', '+1,111円']]],
@@ -152,8 +152,11 @@ describe('FinancesView', () => {
 
     expect(wrapper.findAll('section > ul > li').map(row => [
       row.text().startsWith('🧪'),
-      row.findAll('div > span').at(-1)?.text(),
-    ])).toEqual([[true, 'テストカテゴリ1'], [false, '未分類']])
+      row.findAll('div > span').map(cell => cell.text()),
+    ])).toEqual([
+      [true, ['09:30', '·', 'テストカテゴリ1', '−3,333円']],
+      [false, ['12:30', '·', '未分類', '−2,222円']],
+    ])
   })
 
   it('lists the transactions without category names, and an error, when the categories cannot be fetched', async () => {
@@ -166,7 +169,7 @@ describe('FinancesView', () => {
 
     expect(wrapper.get('[role="alert"]').text()).toBe('カテゴリを読み込めませんでした。')
     expect(wrapper.findAll('section > ul > li')
-      .map(row => row.findAll('p, div > span, li > span').map(cell => cell.text())))
+      .map(row => row.findAll('p, div > span').map(cell => cell.text())))
       .toEqual([['テストメモ2', '12:30', '', '−2,222円']])
   })
 
@@ -181,7 +184,7 @@ describe('FinancesView', () => {
     const { wrapper } = await mountFinancesViewAt('/finances?month=2026-09')
 
     expect(wrapper.findAll('section > ul > li')
-      .map(row => row.findAll('p, div > span, li > span').map(cell => cell.text())))
+      .map(row => row.findAll('p, div > span').map(cell => cell.text())))
       .toEqual([
         ['テストメモ3', '09:30', '·', '未分類', '·', 'テストお財布1', '−3,333円'],
         ['テストメモ2', '12:30', '·', '未分類', '−2,222円'],
@@ -196,8 +199,28 @@ describe('FinancesView', () => {
 
     expect(wrapper.get('[role="alert"]').text()).toBe('お財布を読み込めませんでした。')
     expect(wrapper.findAll('section > ul > li')
-      .map(row => row.findAll('p, div > span, li > span').map(cell => cell.text())))
+      .map(row => row.findAll('p, div > span').map(cell => cell.text())))
       .toEqual([['テストメモ2', '12:30', '·', '未分類', '−2,222円']])
+  })
+
+  it('shows the full amount of each transaction, with the points used only if there are any', async () => {
+    stubTransactions({
+      month: '2026-09',
+      transactions: [{ ...expenseOnSeptember2, pointAmount: 1111 }, expenseOnSeptember1],
+    })
+
+    const { wrapper } = await mountFinancesViewAt('/finances?month=2026-09')
+
+    expect(wrapper.findAll('section > ul > li').map(row => row.findAll('li > div > span').map(cell => cell.text())))
+      .toEqual([['−3,333円', 'ポイント利用 1,111円'], ['−2,222円']])
+  })
+
+  it('shows a zero amount without a sign', async () => {
+    stubTransactions({ month: '2026-09', transactions: [{ ...expenseOnSeptember1, amount: 0 }] })
+
+    const { wrapper } = await mountFinancesViewAt('/finances?month=2026-09')
+
+    expect(wrapper.get('section > ul > li').get('li > div > span').text()).toBe('0円')
   })
 
   it('names each menu button after the time and amount of its transaction', async () => {
@@ -216,7 +239,7 @@ describe('FinancesView', () => {
 
     const { wrapper } = await mountFinancesViewAt('/finances?month=2026-09')
 
-    const amounts = wrapper.findAll('section > ul > li').map(row => row.get('li > span').classes())
+    const amounts = wrapper.findAll('section > ul > li').map(row => row.get('li > div > span').classes())
     expect(amounts[0]).not.toContain('text-blue-600')
     expect(amounts[1]).toContain('text-blue-600')
   })
@@ -233,6 +256,14 @@ describe('FinancesView', () => {
       .toEqual([['9/2(水)', 'この日の収支−3,333'], ['9/1(火)', 'この日の収支−1,111']])
   })
 
+  it('subtracts the points used from the expenses in the balance of each day', async () => {
+    stubTransactions({ month: '2026-09', transactions: [{ ...expenseOnSeptember2, pointAmount: 1111 }] })
+
+    const { wrapper } = await mountFinancesViewAt('/finances?month=2026-09')
+
+    expect(wrapper.get('section > div > span').text()).toBe('この日の収支−2,222')
+  })
+
   it('sums the income and expenses of the month and their balance', async () => {
     stubTransactions({
       month: '2026-09',
@@ -247,6 +278,18 @@ describe('FinancesView', () => {
         ['収入', '+1,111円'],
         ['支出', '−5,555円'],
       ])
+  })
+
+  it('subtracts the points used from the expenses in the totals of the month', async () => {
+    stubTransactions({
+      month: '2026-09',
+      transactions: [{ ...expenseOnSeptember2, pointAmount: 1111 }, incomeAtStartOfSeptember],
+    })
+
+    const { wrapper } = await mountFinancesViewAt('/finances?month=2026-09')
+
+    expect(wrapper.findAll('dl > div').map(total => total.get('dd').text()))
+      .toEqual(['−1,111円', '+1,111円', '−2,222円'])
   })
 
   it('shows a balance of zero without a sign', async () => {

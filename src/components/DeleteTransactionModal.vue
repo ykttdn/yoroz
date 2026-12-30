@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useTemplateRef } from 'vue'
 
+import { amountFormat } from '../finances/amount'
 import { formatDay, formatTime } from '../finances/datetime'
 import type { Transaction } from '../types'
 import ModalDialog from './ModalDialog.vue'
@@ -14,8 +15,6 @@ const { transaction, isPending, isError } = defineProps<{
 const emit = defineEmits<{ confirm: [], cancel: [event: Event], close: [] }>()
 
 const dialog = useTemplateRef('dialog')
-
-const amountFormat = new Intl.NumberFormat('ja-JP')
 
 defineExpose({ close: () => dialog.value?.close() })
 </script>

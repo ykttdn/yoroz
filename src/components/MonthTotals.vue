@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { formatSignedAmount, netAmountOf } from '../finances/amount'
+import { amountMinusPointsOf, formatSignedAmount, netAmountOf } from '../finances/amount'
 import type { Transaction } from '../types'
 
 const props = defineProps<{ transactions: Transaction[] }>()
@@ -10,7 +10,7 @@ const monthTotals = computed(() => {
   const totalAmountOf = (kind: Transaction['kind']) =>
     props.transactions
       .filter(transaction => transaction.kind === kind)
-      .reduce((sum, transaction) => sum + transaction.amount, 0)
+      .reduce((sum, transaction) => sum + amountMinusPointsOf(transaction), 0)
   return {
     income: totalAmountOf('income'),
     expense: totalAmountOf('expense'),

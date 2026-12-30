@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 
 import { MAX_AMOUNT, MAX_MEMO_LENGTH } from '../../worker/finances/limits'
 import close18IconUrl from '../assets/icons/close-1.8.svg?no-inline'
@@ -34,6 +34,7 @@ const {
 
 const kind = defineModel<Transaction['kind']>('kind', { required: true })
 const amount = defineModel<number | ''>('amount', { required: true })
+const pointAmount = defineModel<number | ''>('pointAmount', { required: true })
 const occurredAt = defineModel<string>('occurredAt', { required: true })
 const categoryId = defineModel<number | null>('categoryId', { required: true })
 const walletId = defineModel<number | null>('walletId', { required: true })
@@ -47,6 +48,15 @@ const kindChoices = [
   { value: 'expense', label: '支出' },
   { value: 'income', label: '収入' },
 ] as const
+
+const isPointAmountInputShown = ref(pointAmount.value !== '')
+const pointAmountInput = useTemplateRef('pointAmountInput')
+
+const showPointAmountInput = async () => {
+  isPointAmountInputShown.value = true
+  await nextTick()
+  pointAmountInput.value?.focus()
+}
 
 const categoriesOfKind = computed(() =>
   (categories ?? []).filter(category => category.kind === kind.value))
@@ -168,7 +178,7 @@ defineExpose({ close: () => dialog.value?.close() })
               v-model="amount"
               type="number"
               inputmode="numeric"
-              min="1"
+              min="0"
               :max="MAX_AMOUNT"
               step="1"
               required
@@ -179,6 +189,39 @@ defineExpose({ close: () => dialog.value?.close() })
               class="text-lg font-medium text-slate-600 md:text-[15px] md:font-normal"
             >円</span>
           </div>
+          <template v-if="kind === 'expense'">
+            <button
+              v-if="!isPointAmountInputShown"
+              type="button"
+              class="flex h-11 cursor-pointer items-center self-start rounded-lg text-[13px] font-medium text-blue-600 hover:underline"
+              @click="showPointAmountInput"
+            >
+              ポイント利用を追加
+            </button>
+            <template v-else>
+              <label
+                for="transaction-point-amount"
+                class="mt-2 text-[13px] font-medium text-slate-600"
+              >ポイント利用</label>
+              <div class="input w-full border-slate-300 text-[15px]">
+                <input
+                  id="transaction-point-amount"
+                  ref="pointAmountInput"
+                  v-model="pointAmount"
+                  type="number"
+                  inputmode="numeric"
+                  min="0"
+                  :max="amount"
+                  step="1"
+                  class="[appearance:textfield] tabular-nums md:text-right [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                >
+                <span
+                  aria-hidden="true"
+                  class="text-slate-600"
+                >円</span>
+              </div>
+            </template>
+          </template>
         </div>
         <div class="flex min-w-0 flex-col gap-1.5">
           <label

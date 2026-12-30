@@ -2,7 +2,7 @@
 import { computed, useTemplateRef } from 'vue'
 
 import ellipsisVerticalIconUrl from '../assets/icons/ellipsis-vertical.svg?no-inline'
-import { formatSignedAmount, signedAmountOf } from '../finances/amount'
+import { amountFormat, formatSignedAmount, signedAmountOf } from '../finances/amount'
 import { formatDay, formatTime } from '../finances/datetime'
 import { transactionMenuButtonId } from '../finances/transactionMenu'
 import type { Transaction } from '../types'
@@ -60,13 +60,19 @@ const menuButtonLabel = computed(() => {
         </template>
       </div>
     </div>
-    <span
-      class="shrink-0 text-base font-semibold md:min-w-26 md:text-right"
-      :class="{ 'text-blue-600': transaction.kind === 'income' }"
-    >{{ formattedAmount }}<span
-      class="ml-0.5 text-xs font-medium"
-      :class="{ 'text-slate-600': transaction.kind === 'expense' }"
-    >円</span></span>
+    <div class="flex shrink-0 flex-col items-end md:min-w-26">
+      <span
+        class="text-base font-semibold"
+        :class="{ 'text-blue-600': transaction.kind === 'income' }"
+      >{{ formattedAmount }}<span
+        class="ml-0.5 text-xs font-medium"
+        :class="{ 'text-slate-600': transaction.kind === 'expense' }"
+      >円</span></span>
+      <span
+        v-if="transaction.pointAmount > 0"
+        class="text-xs text-slate-600"
+      >ポイント利用 {{ amountFormat.format(transaction.pointAmount) }}円</span>
+    </div>
     <!-- popover closes the menu on an outside click and on Escape, so that the menu needs no listeners of its own to
          close it -->
     <button

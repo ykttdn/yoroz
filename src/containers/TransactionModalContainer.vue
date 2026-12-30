@@ -19,6 +19,7 @@ const modal = useTemplateRef('modal')
 
 const kind = ref<Transaction['kind']>(transaction?.kind ?? 'expense')
 const amount = ref<number | ''>(transaction?.amount ?? '')
+const pointAmount = ref<number | ''>(transaction?.pointAmount || '')
 const occurredAt = ref(toDateTimeLocal(transaction ? new Date(transaction.occurredAt) : new Date()))
 const categoryId = ref(transaction?.categoryId ?? null)
 const walletId = ref(transaction?.walletId ?? null)
@@ -55,6 +56,7 @@ const { mutate, isPending, isError, error } = useMutation({
       occurredAt: fromDateTimeLocal(occurredAt.value),
       kind: kind.value,
       amount: Number(amount.value),
+      pointAmount: kind.value === 'expense' ? Number(pointAmount.value) : 0,
       categoryId: categoryId.value,
       walletId: walletId.value,
       memo: memo.value,
@@ -115,6 +117,7 @@ const preventCloseWhilePending = usePreventCloseWhilePending(isPending)
     ref="modal"
     v-model:kind="kind"
     v-model:amount="amount"
+    v-model:point-amount="pointAmount"
     v-model:occurred-at="occurredAt"
     v-model:category-id="categoryId"
     v-model:wallet-id="walletId"
