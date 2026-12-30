@@ -78,6 +78,20 @@
       "when": 1798529208954,
       "tag": "0010_transaction_wallet_foreign_key",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1798609050219,
+      "tag": "0011_add_transaction_point_amount",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1798609050764,
+      "tag": "0012_transaction_point_amount_checks",
+      "breakpoints": true
     }
   ]
 }

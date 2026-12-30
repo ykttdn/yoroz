@@ -8,6 +8,7 @@ const transactionColumns = {
   occurredAt: transactions.occurredAt,
   kind: transactions.kind,
   amount: transactions.amount,
+  pointAmount: transactions.pointAmount,
   categoryId: transactions.categoryId,
   walletId: transactions.walletId,
   memo: transactions.memo,
@@ -29,7 +30,7 @@ export const listTransactions = (
 
 type TransactionValues = Pick<
   typeof transactions.$inferInsert,
-  'occurredAt' | 'kind' | 'amount' | 'categoryId' | 'walletId' | 'memo'
+  'occurredAt' | 'kind' | 'amount' | 'pointAmount' | 'categoryId' | 'walletId' | 'memo'
 >
 
 export const createTransaction = async (db: DrizzleD1Database, userId: number, values: TransactionValues) => {

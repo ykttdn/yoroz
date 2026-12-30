@@ -1,0 +1,1 @@
+ALTER TABLE `transactions` ADD `point_amount` integer DEFAULT 0 NOT NULL;
