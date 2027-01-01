@@ -55,26 +55,30 @@ const WALLET_ID_ERROR = 'walletId must be a wallet ID or null'
 const memoSchema = z.string({ error: 'memo must be a string' })
   .max(MAX_MEMO_LENGTH, { error: `memo must be at most ${MAX_MEMO_LENGTH} characters` })
 
+const commonTransactionFields = {
+  occurredAt: z.string({ error: OCCURRED_AT_FORMAT_ERROR })
+    .refine(isMinuteTimestamp, { error: OCCURRED_AT_FORMAT_ERROR, abort: true })
+    .refine(isInYearRange, { error: OCCURRED_AT_YEAR_ERROR })
+    .transform(value => new Date(value)),
+  amount: z.int({ error: AMOUNT_ERROR })
+    .nonnegative({ error: AMOUNT_ERROR })
+    .max(MAX_AMOUNT, { error: AMOUNT_ERROR }),
+  pointAmount: z.int({ error: POINT_AMOUNT_ERROR })
+    .nonnegative({ error: POINT_AMOUNT_ERROR }),
+  categoryId: z.int({ error: CATEGORY_ID_ERROR })
+    .positive({ error: CATEGORY_ID_ERROR })
+    .nullable(),
+  memo: memoSchema,
+}
+
 export const transactionBodyValidator = zValidator(
   'json',
   z.object({
-    occurredAt: z.string({ error: OCCURRED_AT_FORMAT_ERROR })
-      .refine(isMinuteTimestamp, { error: OCCURRED_AT_FORMAT_ERROR, abort: true })
-      .refine(isInYearRange, { error: OCCURRED_AT_YEAR_ERROR })
-      .transform(value => new Date(value)),
+    ...commonTransactionFields,
     kind: z.enum(transactions.kind.enumValues, { error: KIND_ERROR }),
-    amount: z.int({ error: AMOUNT_ERROR })
-      .nonnegative({ error: AMOUNT_ERROR })
-      .max(MAX_AMOUNT, { error: AMOUNT_ERROR }),
-    pointAmount: z.int({ error: POINT_AMOUNT_ERROR })
-      .nonnegative({ error: POINT_AMOUNT_ERROR }),
-    categoryId: z.int({ error: CATEGORY_ID_ERROR })
-      .positive({ error: CATEGORY_ID_ERROR })
-      .nullable(),
     walletId: z.int({ error: WALLET_ID_ERROR })
       .positive({ error: WALLET_ID_ERROR })
       .nullable(),
-    memo: memoSchema,
   }, { error: 'The body must be a JSON object' })
     .refine(({ amount, pointAmount }) => pointAmount <= amount, { error: POINT_AMOUNT_ERROR })
     .refine(({ kind, pointAmount }) => kind === 'expense' || pointAmount === 0, {
