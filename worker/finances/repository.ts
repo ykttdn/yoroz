@@ -191,6 +191,70 @@ export const findPaypayImportMatches = async (
   }
 }
 
+const PAYPAY_WALLET_NAME = 'PayPay'
+
+type PaypayImportInput = {
+  walletId?: number
+  transactions: (
+    Pick<TransactionValues, 'occurredAt' | 'categoryId' | 'memo'>
+    & { paypayTransactionId: string, amount: number, pointAmount: number }
+  )[]
+}
+
+export const importPaypayTransactions = async (
+  db: DrizzleD1Database,
+  userId: number,
+  { walletId, transactions: importedTransactions }: PaypayImportInput,
+) => {
+  const importedRows = jsonEach(importedTransactions.map(({ occurredAt, ...values }) => ({
+    ...values,
+    occurredAt: occurredAt.getTime(),
+  })))
+  const paypayWalletId = sql`(
+    select ${wallets.id}
+    from ${wallets}
+    where ${wallets.userId} = ${userId} and ${wallets.name} = ${PAYPAY_WALLET_NAME}
+  )`
+  const now = Date.now()
+
+  // Drizzle inserts the values of a raw select by position, so the values selected in insertTransactions must
+  // follow the column order of the transactions table in schema.ts.
+  // "where true" is needed so that SQLite doesn't parse "on conflict" as the ON clause of a join.
+  const insertTransactions = db
+    .insert(transactions)
+    .select(sql`
+      select
+        null,
+        ${userId},
+        value ->> 'occurredAt',
+        'expense',
+        value ->> 'amount',
+        value ->> 'pointAmount',
+        value ->> 'categoryId',
+        ${walletId ?? paypayWalletId},
+        value ->> 'memo',
+        value ->> 'paypayTransactionId',
+        ${now},
+        ${now}
+      from ${importedRows}
+      where true
+    `)
+    .onConflictDoNothing({ target: [transactions.userId, transactions.paypayTransactionId] })
+
+  if (walletId !== undefined) {
+    const result = await insertTransactions
+    return result.meta.changes
+  }
+
+  const insertPaypayWalletIfMissing = db
+    .insert(wallets)
+    .values({ userId, name: PAYPAY_WALLET_NAME })
+    .onConflictDoNothing({ target: [wallets.userId, wallets.name] })
+
+  const [, result] = await db.batch([insertPaypayWalletIfMissing, insertTransactions])
+  return result.meta.changes
+}
+
 // Drizzle wraps the database error in DrizzleQueryError, except for the errors of db.batch
 const unwrapDatabaseError = (error: unknown) =>
   error instanceof DrizzleQueryError ? error.cause : error

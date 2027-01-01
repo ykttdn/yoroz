@@ -115,6 +115,40 @@ export const findPaypayImportMatchesBodyValidator = zValidator(
   },
 )
 
+const IMPORT_WALLET_ID_ERROR = 'walletId must be a wallet ID or omitted'
+const IMPORT_TRANSACTIONS_ERROR = `transactions must be an array of 1 to ${MAX_PAYPAY_IMPORT_COUNT} transactions`
+
+const importedTransactionSchema = z
+  .object({
+    ...commonTransactionFields,
+    paypayTransactionId: paypayTransactionIdSchema,
+  }, { error: 'Each transaction must be a JSON object' })
+  .refine(({ amount, pointAmount }) => pointAmount <= amount, { error: POINT_AMOUNT_ERROR })
+
+export const paypayImportBodyValidator = zValidator(
+  'json',
+  z.object({
+    walletId: z.int({ error: IMPORT_WALLET_ID_ERROR })
+      .positive({ error: IMPORT_WALLET_ID_ERROR })
+      .optional(),
+    transactions: z.array(importedTransactionSchema, { error: IMPORT_TRANSACTIONS_ERROR })
+      .min(1, { error: IMPORT_TRANSACTIONS_ERROR })
+      .max(MAX_PAYPAY_IMPORT_COUNT, { error: IMPORT_TRANSACTIONS_ERROR })
+      .refine(
+        (importedTransactions) => {
+          const uniqueIds = new Set(importedTransactions.map(transaction => transaction.paypayTransactionId))
+          return uniqueIds.size === importedTransactions.length
+        },
+        { error: 'paypayTransactionId must be unique in the request' },
+      ),
+  }, { error: 'The body must be a JSON object' }),
+  (result, c) => {
+    if (!result.success) {
+      return c.json({ error: result.error.issues[0].message }, 400)
+    }
+  },
+)
+
 // Normalized and trimmed before the checks, so that the length checks see a name of only spaces as empty
 // and a decomposed kana as one character, and the unique constraint sees the same name in decomposed kana
 // or with padding as a duplicate

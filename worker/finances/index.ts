@@ -10,6 +10,7 @@ import {
   deleteTransaction,
   deleteWallet,
   findPaypayImportMatches,
+  importPaypayTransactions,
   isForeignKeyViolation,
   isUniqueViolation,
   listCategories,
@@ -25,6 +26,7 @@ import {
   idParamValidator,
   jsonValidator,
   monthQueryValidator,
+  paypayImportBodyValidator,
   transactionBodyValidator,
   updateCategoryBodyValidator,
   walletBodyValidator,
@@ -137,6 +139,17 @@ const finances = new Hono<AppEnv>()
   .post('/paypay-import/find-matches', jsonValidator, findPaypayImportMatchesBodyValidator, async (c) => {
     const matches = await findPaypayImportMatches(db, c.get('user').id, c.req.valid('json'))
     return c.json(matches)
+  })
+  .post('/paypay-import', jsonValidator, paypayImportBodyValidator, async (c) => {
+    try {
+      const registeredCount = await importPaypayTransactions(db, c.get('user').id, c.req.valid('json'))
+      return c.json({ registeredCount })
+    } catch (error) {
+      if (isForeignKeyViolation(error)) {
+        return c.json({ error: UNAVAILABLE_CATEGORY_OR_WALLET_ERROR }, 409)
+      }
+      throw error
+    }
   })
 
 export default finances
