@@ -46,6 +46,7 @@ export const transactions = sqliteTable('transactions', {
   categoryId: integer('category_id'),
   walletId: integer('wallet_id'),
   memo: text().notNull().default(''),
+  paypayTransactionId: text('paypay_transaction_id'),
   createdAt: integer('created_at', { mode: 'timestamp_ms' })
     .notNull()
     .$default(() => new Date()),
@@ -62,6 +63,7 @@ export const transactions = sqliteTable('transactions', {
     columns: [table.userId, table.walletId],
     foreignColumns: [wallets.userId, wallets.id],
   }),
+  unique('transactions_user_id_paypay_transaction_id_unique').on(table.userId, table.paypayTransactionId),
   index('transactions_user_id_category_id_kind').on(table.userId, table.categoryId, table.kind),
   index('transactions_user_id_wallet_id').on(table.userId, table.walletId),
   index('transactions_user_occurred_at').on(table.userId, table.occurredAt),

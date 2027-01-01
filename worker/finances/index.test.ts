@@ -105,6 +105,8 @@ const unavailableWallets: [string, (userId: number) => Promise<number>][] = [
   ],
 ]
 
+const paypayImportApi = ({ session }: { session: string }) => client({ session }).api.finances['paypay-import']
+
 const malformedIds: [string, (id: number) => string][] = [
   ['a word', () => 'abc'],
   ['a hex', id => `0x${id.toString(16)}`],
@@ -451,6 +453,23 @@ describe('/api/finances', () => {
         .where(eq(transactions.id, transactionId))
       expect(row.createdAt).toEqual(insertedAt)
       expect(row.updatedAt.getTime()).toBeGreaterThan(insertedAt.getTime())
+    })
+
+    it('keeps the PayPay transaction ID', async () => {
+      const alice = await signedInUser('alice@example.com')
+      const transactionId = await insertTransaction(
+        alice.id,
+        '2026-09-27T01:30:00.000Z',
+        { paypayTransactionId: '0001-TEST' },
+      )
+
+      const res = await transactionsApi(alice)[':id'].$put({ param: { id: String(transactionId) }, json: body })
+
+      expect(res.status).toBe(200)
+      const matches = await paypayImportApi(alice)['find-matches'].$post({
+        json: { paypayTransactionIds: ['0001-TEST'], memos: [] },
+      })
+      expect(await matches.json()).toMatchObject({ registeredPaypayTransactionIds: ['0001-TEST'] })
     })
 
     it('puts the transaction in a category of the same kind', async () => {
@@ -1239,6 +1258,418 @@ describe('/api/finances', () => {
     })
   })
 
+  describe('POST /api/finances/paypay-import/find-matches', () => {
+    it('returns the PayPay transaction IDs the user has registered', async () => {
+      const alice = await signedInUser('alice@example.com')
+      const bob = await signedInUser('bob@example.com')
+      await insertTransaction(alice.id, '2026-09-01T01:00:00.000Z', { paypayTransactionId: '0001-TEST_#' })
+      await insertTransaction(alice.id, '2026-09-01T01:00:00.000Z', { paypayTransactionId: '0002-TEST' })
+      await insertTransaction(bob.id, '2026-09-01T01:00:00.000Z', { paypayTransactionId: '0003-TEST' })
+
+      const res = await paypayImportApi(alice)['find-matches'].$post({
+        json: { paypayTransactionIds: ['0001-TEST_#', '0003-TEST'], memos: [] },
+      })
+
+      expect(res.status).toBe(200)
+      expect(await res.json()).toMatchObject({ registeredPaypayTransactionIds: ['0001-TEST_#'] })
+    })
+
+    it('returns the category of the newest expense for each memo', async () => {
+      const alice = await signedInUser('alice@example.com')
+      const categoryA = await insertCategory(alice.id, 'Test category A')
+      const categoryB = await insertCategory(alice.id, 'Test category B')
+      await insertTransaction(alice.id, '2026-09-02T01:00:00.000Z', { memo: 'Test shop A', categoryId: categoryA })
+      await insertTransaction(alice.id, '2026-09-01T01:00:00.000Z', { memo: 'Test shop A', categoryId: categoryB })
+      await insertTransaction(alice.id, '2026-09-01T01:00:00.000Z', { memo: 'Test shop B', categoryId: categoryA })
+      // Shares its minute with the transaction above, so only the ID makes it the newest
+      await insertTransaction(alice.id, '2026-09-01T01:00:00.000Z', { memo: 'Test shop B', categoryId: categoryB })
+      await insertTransaction(alice.id, '2026-09-01T01:00:00.000Z', { memo: 'Test shop C', categoryId: categoryA })
+      await insertTransaction(alice.id, '2026-09-02T01:00:00.000Z', { memo: 'Test shop C' })
+      await insertTransaction(alice.id, '2026-09-01T01:00:00.000Z', { memo: 'Test shop D', categoryId: categoryA })
+
+      const res = await paypayImportApi(alice)['find-matches'].$post({
+        json: { paypayTransactionIds: [], memos: ['Test shop A', 'Test shop B', 'Test shop C'] },
+      })
+
+      expect(res.status).toBe(200)
+      const { latestCategoriesByMemo } = await res.json() as { latestCategoriesByMemo: unknown[] }
+      expect(latestCategoriesByMemo).toHaveLength(3)
+      expect(latestCategoriesByMemo).toEqual(expect.arrayContaining([
+        { memo: 'Test shop A', categoryId: categoryA },
+        { memo: 'Test shop B', categoryId: categoryB },
+        { memo: 'Test shop C', categoryId: null },
+      ]))
+    })
+
+    it('leaves out the categories of income and of other users', async () => {
+      const alice = await signedInUser('alice@example.com')
+      const bob = await signedInUser('bob@example.com')
+      const incomeCategoryId = await insertCategory(alice.id, 'Test category A', 'income')
+      const bobCategoryId = await insertCategory(bob.id, 'Test category B')
+      await insertTransaction(
+        alice.id,
+        '2026-09-01T01:00:00.000Z',
+        { kind: 'income', memo: 'Test shop A', categoryId: incomeCategoryId },
+      )
+      await insertTransaction(bob.id, '2026-09-01T01:00:00.000Z', { memo: 'Test shop A', categoryId: bobCategoryId })
+
+      const res = await paypayImportApi(alice)['find-matches'].$post({
+        json: { paypayTransactionIds: [], memos: ['Test shop A'] },
+      })
+
+      expect(res.status).toBe(200)
+      expect(await res.json()).toMatchObject({ latestCategoriesByMemo: [] })
+    })
+
+    it('accepts 2000 transaction IDs and 2000 memos', async () => {
+      const alice = await signedInUser('alice@example.com')
+      const paypayTransactionIds = Array.from({ length: 2000 }, (_, i) => `${i}-TEST`)
+      const memos = Array.from({ length: 2000 }, (_, i) => `Test shop ${i}`)
+      await insertTransaction(
+        alice.id,
+        '2026-09-01T01:00:00.000Z',
+        { memo: 'Test shop 1999', paypayTransactionId: '1999-TEST' },
+      )
+
+      const res = await paypayImportApi(alice)['find-matches'].$post({ json: { paypayTransactionIds, memos } })
+
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({
+        registeredPaypayTransactionIds: ['1999-TEST'],
+        latestCategoriesByMemo: [{ memo: 'Test shop 1999', categoryId: null }],
+      })
+    })
+
+    it.each([
+      ['null as the body', null, 'The body must be a JSON object'],
+      [
+        'a body without paypayTransactionIds',
+        { memos: [] },
+        'paypayTransactionIds must be an array of at most 2000 transaction IDs',
+      ],
+      [
+        '2001 transaction IDs',
+        { paypayTransactionIds: Array.from({ length: 2001 }, (_, i) => `${i}-TEST`), memos: [] },
+        'paypayTransactionIds must be an array of at most 2000 transaction IDs',
+      ],
+      [
+        'an empty transaction ID',
+        { paypayTransactionIds: [''], memos: [] },
+        'paypayTransactionId must be 1 to 100 letters, digits, -, _, or #, and not only -',
+      ],
+      [
+        'a transaction ID with characters that are not allowed',
+        { paypayTransactionIds: ['1.23E+19'], memos: [] },
+        'paypayTransactionId must be 1 to 100 letters, digits, -, _, or #, and not only -',
+      ],
+      [
+        'a transaction ID of only hyphens',
+        { paypayTransactionIds: ['-'], memos: [] },
+        'paypayTransactionId must be 1 to 100 letters, digits, -, _, or #, and not only -',
+      ],
+      [
+        'a transaction ID over 100 characters',
+        { paypayTransactionIds: ['0'.repeat(101)], memos: [] },
+        'paypayTransactionId must be 1 to 100 letters, digits, -, _, or #, and not only -',
+      ],
+      [
+        'a body without memos',
+        { paypayTransactionIds: [] },
+        'memos must be an array of at most 2000 memos',
+      ],
+      [
+        '2001 memos',
+        { paypayTransactionIds: [], memos: Array.from({ length: 2001 }, (_, i) => `Test shop ${i}`) },
+        'memos must be an array of at most 2000 memos',
+      ],
+      [
+        'a memo over the limit',
+        { paypayTransactionIds: [], memos: ['a'.repeat(201)] },
+        'memo must be at most 200 characters',
+      ],
+    ])('rejects %s', async (_, json, error) => {
+      const alice = await signedInUser('alice@example.com')
+
+      // @ts-expect-error The type rules some of these bodies out, but the server still has to reject them
+      const res = await paypayImportApi(alice)['find-matches'].$post({ json })
+
+      expect(res.status).toBe(400)
+      expect(await res.json()).toEqual({ error })
+    })
+  })
+
+  describe('POST /api/finances/paypay-import', () => {
+    const importedTransaction = {
+      paypayTransactionId: '0001-TEST',
+      occurredAt: '2026-09-27T01:30:00.000Z',
+      amount: 1200,
+      pointAmount: 300,
+      categoryId: null,
+      memo: 'Test shop A',
+    }
+
+    const storedTransactions = (userId: number) =>
+      db.select().from(transactions).where(eq(transactions.userId, userId)).orderBy(transactions.id)
+
+    const storedWallets = (userId: number) =>
+      db.select({ id: wallets.id, name: wallets.name }).from(wallets).where(eq(wallets.userId, userId))
+
+    it('saves every value of the transactions as expenses in the chosen wallet', async () => {
+      const alice = await signedInUser('alice@example.com')
+      const categoryId = await insertCategory(alice.id, 'Test category A')
+      const walletId = await insertWallet(alice.id, 'Test wallet A')
+      const startedAt = Date.now()
+
+      const res = await paypayImportApi(alice).$post({
+        json: {
+          walletId,
+          transactions: [
+            { ...importedTransaction, categoryId },
+            {
+              paypayTransactionId: '0002-TEST',
+              occurredAt: '2026-09-28T01:30:00.000Z',
+              amount: 0,
+              pointAmount: 0,
+              categoryId: null,
+              memo: 'Test shop B',
+            },
+          ],
+        },
+      })
+
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({ registeredCount: 2 })
+      const stored = await storedTransactions(alice.id)
+      expect(stored).toEqual([
+        {
+          id: expect.any(Number),
+          userId: alice.id,
+          occurredAt: new Date('2026-09-27T01:30:00.000Z'),
+          kind: 'expense',
+          amount: 1200,
+          pointAmount: 300,
+          categoryId,
+          walletId,
+          memo: 'Test shop A',
+          paypayTransactionId: '0001-TEST',
+          createdAt: expect.any(Date),
+          updatedAt: expect.any(Date),
+        },
+        {
+          id: expect.any(Number),
+          userId: alice.id,
+          occurredAt: new Date('2026-09-28T01:30:00.000Z'),
+          kind: 'expense',
+          amount: 0,
+          pointAmount: 0,
+          categoryId: null,
+          walletId,
+          memo: 'Test shop B',
+          paypayTransactionId: '0002-TEST',
+          createdAt: expect.any(Date),
+          updatedAt: expect.any(Date),
+        },
+      ])
+      expect(stored[0].createdAt.getTime()).toBeGreaterThanOrEqual(startedAt)
+      expect(stored[0].updatedAt).toEqual(stored[0].createdAt)
+    })
+
+    it('skips only the transactions already registered', async () => {
+      const alice = await signedInUser('alice@example.com')
+      const walletId = await insertWallet(alice.id, 'Test wallet A')
+      const registeredId = await insertTransaction(
+        alice.id,
+        '2026-09-01T01:00:00.000Z',
+        { amount: 500, paypayTransactionId: '0001-TEST' },
+      )
+
+      const res = await paypayImportApi(alice).$post({
+        json: {
+          walletId,
+          transactions: [importedTransaction, { ...importedTransaction, paypayTransactionId: '0002-TEST' }],
+        },
+      })
+
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({ registeredCount: 1 })
+      expect(await storedTransactions(alice.id)).toEqual([
+        expect.objectContaining({ id: registeredId, amount: 500, paypayTransactionId: '0001-TEST' }),
+        expect.objectContaining({ amount: 1200, paypayTransactionId: '0002-TEST' }),
+      ])
+    })
+
+    it('registers a transaction ID that another user has registered', async () => {
+      const alice = await signedInUser('alice@example.com')
+      const bob = await signedInUser('bob@example.com')
+      await insertTransaction(bob.id, '2026-09-01T01:00:00.000Z', { paypayTransactionId: '0001-TEST' })
+
+      const res = await paypayImportApi(alice).$post({
+        json: { transactions: [importedTransaction] },
+      })
+
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({ registeredCount: 1 })
+      expect(await storedTransactions(alice.id)).toEqual([
+        expect.objectContaining({ paypayTransactionId: '0001-TEST' }),
+      ])
+    })
+
+    it('registers 2000 transactions at once', async () => {
+      const alice = await signedInUser('alice@example.com')
+
+      const res = await paypayImportApi(alice).$post({
+        json: {
+          transactions: Array.from({ length: 2000 }, (_, i) => ({
+            ...importedTransaction,
+            paypayTransactionId: `${i}-TEST`,
+          })),
+        },
+      })
+
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({ registeredCount: 2000 })
+      expect(await storedTransactions(alice.id)).toHaveLength(2000)
+    })
+
+    it('creates the PayPay wallet when the user has none', async () => {
+      const alice = await signedInUser('alice@example.com')
+      const bob = await signedInUser('bob@example.com')
+      await insertWallet(bob.id, 'PayPay')
+
+      const res = await paypayImportApi(alice).$post({
+        json: { transactions: [importedTransaction] },
+      })
+
+      expect(res.status).toBe(200)
+      const userWallets = await storedWallets(alice.id)
+      expect(userWallets).toEqual([{ id: expect.any(Number), name: 'PayPay' }])
+      expect(await storedTransactions(alice.id)).toEqual([
+        expect.objectContaining({ walletId: userWallets[0].id }),
+      ])
+    })
+
+    it('uses the PayPay wallet the user already has', async () => {
+      const alice = await signedInUser('alice@example.com')
+      const walletId = await insertWallet(alice.id, 'PayPay')
+
+      const res = await paypayImportApi(alice).$post({
+        json: { transactions: [importedTransaction] },
+      })
+
+      expect(res.status).toBe(200)
+      expect(await storedWallets(alice.id)).toEqual([{ id: walletId, name: 'PayPay' }])
+      expect(await storedTransactions(alice.id)).toEqual([expect.objectContaining({ walletId })])
+    })
+
+    it.each(unavailableCategories)(
+      'rejects %s without registering any transaction or creating the PayPay wallet',
+      async (_, insertUnavailable) => {
+        const alice = await signedInUser('alice@example.com')
+        const categoryId = await insertUnavailable(alice.id, 'expense')
+
+        const res = await paypayImportApi(alice).$post({
+          json: {
+            transactions: [
+              importedTransaction,
+              { ...importedTransaction, paypayTransactionId: '0002-TEST', categoryId },
+            ],
+          },
+        })
+
+        expect(res.status).toBe(409)
+        expect(await res.json()).toEqual({ error: 'The category or the wallet is not available' })
+        expect(await storedTransactions(alice.id)).toEqual([])
+        expect(await storedWallets(alice.id)).toEqual([])
+      },
+    )
+
+    it.each(unavailableWallets)('rejects %s without registering any transaction', async (_, insertUnavailable) => {
+      const alice = await signedInUser('alice@example.com')
+      const walletId = await insertUnavailable(alice.id)
+
+      const res = await paypayImportApi(alice).$post({
+        json: { walletId, transactions: [importedTransaction] },
+      })
+
+      expect(res.status).toBe(409)
+      expect(await res.json()).toEqual({ error: 'The category or the wallet is not available' })
+      expect(await storedTransactions(alice.id)).toEqual([])
+    })
+
+    const transactionsError = 'transactions must be an array of 1 to 2000 transactions'
+
+    it.each([
+      ['null as the body', null, 'The body must be a JSON object'],
+      [
+        'null as walletId',
+        { walletId: null, transactions: [importedTransaction] },
+        'walletId must be a wallet ID or omitted',
+      ],
+      [
+        'a zero walletId',
+        { walletId: 0, transactions: [importedTransaction] },
+        'walletId must be a wallet ID or omitted',
+      ],
+      ['a body without transactions', { transactions: undefined }, transactionsError],
+      ['no transactions', { transactions: [] }, transactionsError],
+      [
+        '2001 transactions',
+        {
+          transactions: Array.from({ length: 2001 }, (_, i) => ({
+            ...importedTransaction,
+            paypayTransactionId: `${i}-TEST`,
+          })),
+        },
+        transactionsError,
+      ],
+      ['null as a transaction', { transactions: [null] }, 'Each transaction must be a JSON object'],
+      [
+        'a timestamp with seconds',
+        { transactions: [{ ...importedTransaction, occurredAt: '2026-09-27T01:30:15.000Z' }] },
+        'occurredAt must be a UTC timestamp on the minute',
+      ],
+      [
+        'an amount over the limit',
+        { transactions: [{ ...importedTransaction, amount: 1_000_001 }] },
+        'amount must be an integer from 0 to 1000000',
+      ],
+      [
+        'a pointAmount over the amount',
+        { transactions: [{ ...importedTransaction, pointAmount: 1201 }] },
+        'pointAmount must be an integer from 0 to the amount',
+      ],
+      [
+        'a zero categoryId',
+        { transactions: [{ ...importedTransaction, categoryId: 0 }] },
+        'categoryId must be a category ID or null',
+      ],
+      [
+        'a memo over the limit',
+        { transactions: [{ ...importedTransaction, memo: 'a'.repeat(201) }] },
+        'memo must be at most 200 characters',
+      ],
+      [
+        'a transaction ID with characters that are not allowed',
+        { transactions: [{ ...importedTransaction, paypayTransactionId: '1.23E+19' }] },
+        'paypayTransactionId must be 1 to 100 letters, digits, -, _, or #, and not only -',
+      ],
+      [
+        'a transaction ID repeated in the request',
+        { transactions: [importedTransaction, importedTransaction] },
+        'paypayTransactionId must be unique in the request',
+      ],
+    ])('rejects %s', async (_, json, error) => {
+      const alice = await signedInUser('alice@example.com')
+
+      // @ts-expect-error The type rules some of these bodies out, but the server still has to reject them
+      const res = await paypayImportApi(alice).$post({ json })
+
+      expect(res.status).toBe(400)
+      expect(await res.json()).toEqual({ error })
+      expect(await storedTransactions(alice.id)).toEqual([])
+    })
+  })
+
   describe('a request body that is not JSON', () => {
     // jsonValidator is attached to each route on its own, so a route taking a JSON body
     // goes unchecked unless it has a row here
@@ -1249,6 +1680,8 @@ describe('/api/finances', () => {
       ['PUT', '/api/finances/categories/1'],
       ['POST', '/api/finances/wallets'],
       ['PUT', '/api/finances/wallets/1'],
+      ['POST', '/api/finances/paypay-import/find-matches'],
+      ['POST', '/api/finances/paypay-import'],
     ]
 
     // Sent without the typed client, so that each route needs only a method and a path in the table

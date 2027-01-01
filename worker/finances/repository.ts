@@ -1,4 +1,4 @@
-import { and, asc, desc, DrizzleQueryError, eq, gte, lt } from 'drizzle-orm'
+import { and, asc, desc, DrizzleQueryError, eq, gte, inArray, lt, sql } from 'drizzle-orm'
 import type { DrizzleD1Database } from 'drizzle-orm/d1'
 
 import { categories, transactions, wallets } from '../db/schema'
@@ -148,12 +148,119 @@ export const deleteWallet = async (db: DrizzleD1Database, userId: number, id: nu
   ])
 }
 
+// Passes the values as one JSON string so that a query doesn't exceed D1's limit of 100 parameters
+const jsonEach = (values: unknown[]) => sql`json_each(${JSON.stringify(values)})`
+
+export const findPaypayImportMatches = async (
+  db: DrizzleD1Database,
+  userId: number,
+  { paypayTransactionIds, memos }: { paypayTransactionIds: string[], memos: string[] },
+) => {
+  const rankedExpenses = db
+    .select({
+      memo: transactions.memo,
+      categoryId: transactions.categoryId,
+      recencyRank: sql<number>`row_number() over (
+        partition by ${transactions.memo}
+        order by ${transactions.occurredAt} desc, ${transactions.id} desc
+      )`.as('recency_rank'),
+    })
+    .from(transactions)
+    .where(and(
+      eq(transactions.userId, userId),
+      eq(transactions.kind, 'expense'),
+      inArray(transactions.memo, sql`(select value from ${jsonEach(memos)})`),
+    ))
+    .as('ranked_expenses')
+
+  const [registered, latestCategoriesByMemo] = await db.batch([
+    db.select({ paypayTransactionId: sql<string>`${transactions.paypayTransactionId}` })
+      .from(transactions)
+      .where(and(
+        eq(transactions.userId, userId),
+        inArray(transactions.paypayTransactionId, sql`(select value from ${jsonEach(paypayTransactionIds)})`),
+      )),
+    db.select({ memo: rankedExpenses.memo, categoryId: rankedExpenses.categoryId })
+      .from(rankedExpenses)
+      .where(eq(rankedExpenses.recencyRank, 1)),
+  ])
+
+  return {
+    registeredPaypayTransactionIds: registered.map(({ paypayTransactionId }) => paypayTransactionId),
+    latestCategoriesByMemo,
+  }
+}
+
+const PAYPAY_WALLET_NAME = 'PayPay'
+
+type PaypayImportInput = {
+  walletId?: number
+  transactions: (
+    Pick<TransactionValues, 'occurredAt' | 'categoryId' | 'memo'>
+    & { paypayTransactionId: string, amount: number, pointAmount: number }
+  )[]
+}
+
+export const importPaypayTransactions = async (
+  db: DrizzleD1Database,
+  userId: number,
+  { walletId, transactions: importedTransactions }: PaypayImportInput,
+) => {
+  const importedRows = jsonEach(importedTransactions.map(({ occurredAt, ...values }) => ({
+    ...values,
+    occurredAt: occurredAt.getTime(),
+  })))
+  const paypayWalletId = sql`(
+    select ${wallets.id}
+    from ${wallets}
+    where ${wallets.userId} = ${userId} and ${wallets.name} = ${PAYPAY_WALLET_NAME}
+  )`
+  const now = Date.now()
+
+  // Drizzle inserts the values of a raw select by position, so the values selected in insertTransactions must
+  // follow the column order of the transactions table in schema.ts.
+  // "where true" is needed so that SQLite doesn't parse "on conflict" as the ON clause of a join.
+  const insertTransactions = db
+    .insert(transactions)
+    .select(sql`
+      select
+        null,
+        ${userId},
+        value ->> 'occurredAt',
+        'expense',
+        value ->> 'amount',
+        value ->> 'pointAmount',
+        value ->> 'categoryId',
+        ${walletId ?? paypayWalletId},
+        value ->> 'memo',
+        value ->> 'paypayTransactionId',
+        ${now},
+        ${now}
+      from ${importedRows}
+      where true
+    `)
+    .onConflictDoNothing({ target: [transactions.userId, transactions.paypayTransactionId] })
+
+  if (walletId !== undefined) {
+    const result = await insertTransactions
+    return result.meta.changes
+  }
+
+  const insertPaypayWalletIfMissing = db
+    .insert(wallets)
+    .values({ userId, name: PAYPAY_WALLET_NAME })
+    .onConflictDoNothing({ target: [wallets.userId, wallets.name] })
+
+  const [, result] = await db.batch([insertPaypayWalletIfMissing, insertTransactions])
+  return result.meta.changes
+}
+
+// Drizzle wraps the database error in DrizzleQueryError, except for the errors of db.batch
+const unwrapDatabaseError = (error: unknown) =>
+  error instanceof DrizzleQueryError ? error.cause : error
+
 export const isForeignKeyViolation = (error: unknown) =>
-  error instanceof DrizzleQueryError
-  && error.cause !== undefined
-  && error.cause.message.includes('FOREIGN KEY constraint failed')
+  String(unwrapDatabaseError(error)).includes('FOREIGN KEY constraint failed')
 
 export const isUniqueViolation = (error: unknown) =>
-  error instanceof DrizzleQueryError
-  && error.cause !== undefined
-  && error.cause.message.includes('UNIQUE constraint failed')
+  String(unwrapDatabaseError(error)).includes('UNIQUE constraint failed')

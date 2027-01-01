@@ -5,7 +5,14 @@ import { z } from 'zod'
 
 import { categories, transactions } from '../db/schema'
 import { isInYearRange, isMinuteTimestamp, MAX_YEAR, MIN_YEAR, monthRange } from './datetime'
-import { MAX_AMOUNT, MAX_CATEGORY_NAME_LENGTH, MAX_MEMO_LENGTH, MAX_WALLET_NAME_LENGTH } from './limits'
+import {
+  MAX_AMOUNT,
+  MAX_CATEGORY_NAME_LENGTH,
+  MAX_MEMO_LENGTH,
+  MAX_PAYPAY_IMPORT_COUNT,
+  MAX_WALLET_NAME_LENGTH,
+  PAYPAY_TRANSACTION_ID_PATTERN,
+} from './limits'
 
 export const monthQueryValidator = validator('query', (value, c) => {
   const range = typeof value.month === 'string' ? monthRange(value.month) : undefined
@@ -45,32 +52,96 @@ const POINT_AMOUNT_ERROR = 'pointAmount must be an integer from 0 to the amount'
 const CATEGORY_ID_ERROR = 'categoryId must be a category ID or null'
 const WALLET_ID_ERROR = 'walletId must be a wallet ID or null'
 
+const memoSchema = z.string({ error: 'memo must be a string' })
+  .max(MAX_MEMO_LENGTH, { error: `memo must be at most ${MAX_MEMO_LENGTH} characters` })
+
+const commonTransactionFields = {
+  occurredAt: z.string({ error: OCCURRED_AT_FORMAT_ERROR })
+    .refine(isMinuteTimestamp, { error: OCCURRED_AT_FORMAT_ERROR, abort: true })
+    .refine(isInYearRange, { error: OCCURRED_AT_YEAR_ERROR })
+    .transform(value => new Date(value)),
+  amount: z.int({ error: AMOUNT_ERROR })
+    .nonnegative({ error: AMOUNT_ERROR })
+    .max(MAX_AMOUNT, { error: AMOUNT_ERROR }),
+  pointAmount: z.int({ error: POINT_AMOUNT_ERROR })
+    .nonnegative({ error: POINT_AMOUNT_ERROR }),
+  categoryId: z.int({ error: CATEGORY_ID_ERROR })
+    .positive({ error: CATEGORY_ID_ERROR })
+    .nullable(),
+  memo: memoSchema,
+}
+
 export const transactionBodyValidator = zValidator(
   'json',
   z.object({
-    occurredAt: z.string({ error: OCCURRED_AT_FORMAT_ERROR })
-      .refine(isMinuteTimestamp, { error: OCCURRED_AT_FORMAT_ERROR, abort: true })
-      .refine(isInYearRange, { error: OCCURRED_AT_YEAR_ERROR })
-      .transform(value => new Date(value)),
+    ...commonTransactionFields,
     kind: z.enum(transactions.kind.enumValues, { error: KIND_ERROR }),
-    amount: z.int({ error: AMOUNT_ERROR })
-      .nonnegative({ error: AMOUNT_ERROR })
-      .max(MAX_AMOUNT, { error: AMOUNT_ERROR }),
-    pointAmount: z.int({ error: POINT_AMOUNT_ERROR })
-      .nonnegative({ error: POINT_AMOUNT_ERROR }),
-    categoryId: z.int({ error: CATEGORY_ID_ERROR })
-      .positive({ error: CATEGORY_ID_ERROR })
-      .nullable(),
     walletId: z.int({ error: WALLET_ID_ERROR })
       .positive({ error: WALLET_ID_ERROR })
       .nullable(),
-    memo: z.string({ error: 'memo must be a string' })
-      .max(MAX_MEMO_LENGTH, { error: `memo must be at most ${MAX_MEMO_LENGTH} characters` }),
   }, { error: 'The body must be a JSON object' })
     .refine(({ amount, pointAmount }) => pointAmount <= amount, { error: POINT_AMOUNT_ERROR })
     .refine(({ kind, pointAmount }) => kind === 'expense' || pointAmount === 0, {
       error: 'pointAmount must be 0 for income',
     }),
+  (result, c) => {
+    if (!result.success) {
+      return c.json({ error: result.error.issues[0].message }, 400)
+    }
+  },
+)
+
+const PAYPAY_TRANSACTION_ID_ERROR
+  = 'paypayTransactionId must be 1 to 100 letters, digits, -, _, or #, and not only -'
+const PAYPAY_TRANSACTION_IDS_ERROR
+  = `paypayTransactionIds must be an array of at most ${MAX_PAYPAY_IMPORT_COUNT} transaction IDs`
+const MEMOS_ERROR = `memos must be an array of at most ${MAX_PAYPAY_IMPORT_COUNT} memos`
+
+const paypayTransactionIdSchema = z.string({ error: PAYPAY_TRANSACTION_ID_ERROR })
+  .regex(PAYPAY_TRANSACTION_ID_PATTERN, { error: PAYPAY_TRANSACTION_ID_ERROR })
+
+export const findPaypayImportMatchesBodyValidator = zValidator(
+  'json',
+  z.object({
+    paypayTransactionIds: z.array(paypayTransactionIdSchema, { error: PAYPAY_TRANSACTION_IDS_ERROR })
+      .max(MAX_PAYPAY_IMPORT_COUNT, { error: PAYPAY_TRANSACTION_IDS_ERROR }),
+    memos: z.array(memoSchema, { error: MEMOS_ERROR })
+      .max(MAX_PAYPAY_IMPORT_COUNT, { error: MEMOS_ERROR }),
+  }, { error: 'The body must be a JSON object' }),
+  (result, c) => {
+    if (!result.success) {
+      return c.json({ error: result.error.issues[0].message }, 400)
+    }
+  },
+)
+
+const IMPORT_WALLET_ID_ERROR = 'walletId must be a wallet ID or omitted'
+const IMPORT_TRANSACTIONS_ERROR = `transactions must be an array of 1 to ${MAX_PAYPAY_IMPORT_COUNT} transactions`
+
+const importedTransactionSchema = z
+  .object({
+    ...commonTransactionFields,
+    paypayTransactionId: paypayTransactionIdSchema,
+  }, { error: 'Each transaction must be a JSON object' })
+  .refine(({ amount, pointAmount }) => pointAmount <= amount, { error: POINT_AMOUNT_ERROR })
+
+export const paypayImportBodyValidator = zValidator(
+  'json',
+  z.object({
+    walletId: z.int({ error: IMPORT_WALLET_ID_ERROR })
+      .positive({ error: IMPORT_WALLET_ID_ERROR })
+      .optional(),
+    transactions: z.array(importedTransactionSchema, { error: IMPORT_TRANSACTIONS_ERROR })
+      .min(1, { error: IMPORT_TRANSACTIONS_ERROR })
+      .max(MAX_PAYPAY_IMPORT_COUNT, { error: IMPORT_TRANSACTIONS_ERROR })
+      .refine(
+        (importedTransactions) => {
+          const uniqueIds = new Set(importedTransactions.map(transaction => transaction.paypayTransactionId))
+          return uniqueIds.size === importedTransactions.length
+        },
+        { error: 'paypayTransactionId must be unique in the request' },
+      ),
+  }, { error: 'The body must be a JSON object' }),
   (result, c) => {
     if (!result.success) {
       return c.json({ error: result.error.issues[0].message }, 400)

@@ -1,0 +1,2 @@
+ALTER TABLE `transactions` ADD `paypay_transaction_id` text;--> statement-breakpoint
+CREATE UNIQUE INDEX `transactions_user_id_paypay_transaction_id_unique` ON `transactions` (`user_id`,`paypay_transaction_id`);

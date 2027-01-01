@@ -92,6 +92,13 @@
       "when": 1798609050764,
       "tag": "0012_transaction_point_amount_checks",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1798682724868,
+      "tag": "0013_add_transaction_paypay_transaction_id",
+      "breakpoints": true
     }
   ]
 }
