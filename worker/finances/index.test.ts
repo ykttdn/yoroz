@@ -105,6 +105,8 @@ const unavailableWallets: [string, (userId: number) => Promise<number>][] = [
   ],
 ]
 
+const paypayImportApi = ({ session }: { session: string }) => client({ session }).api.finances['paypay-import']
+
 const malformedIds: [string, (id: number) => string][] = [
   ['a word', () => 'abc'],
   ['a hex', id => `0x${id.toString(16)}`],
@@ -451,6 +453,23 @@ describe('/api/finances', () => {
         .where(eq(transactions.id, transactionId))
       expect(row.createdAt).toEqual(insertedAt)
       expect(row.updatedAt.getTime()).toBeGreaterThan(insertedAt.getTime())
+    })
+
+    it('keeps the PayPay transaction ID', async () => {
+      const alice = await signedInUser('alice@example.com')
+      const transactionId = await insertTransaction(
+        alice.id,
+        '2026-09-27T01:30:00.000Z',
+        { paypayTransactionId: '0001-TEST' },
+      )
+
+      const res = await transactionsApi(alice)[':id'].$put({ param: { id: String(transactionId) }, json: body })
+
+      expect(res.status).toBe(200)
+      const matches = await paypayImportApi(alice)['find-matches'].$post({
+        json: { paypayTransactionIds: ['0001-TEST'], memos: [] },
+      })
+      expect(await matches.json()).toMatchObject({ registeredPaypayTransactionIds: ['0001-TEST'] })
     })
 
     it('puts the transaction in a category of the same kind', async () => {
@@ -1239,6 +1258,146 @@ describe('/api/finances', () => {
     })
   })
 
+  describe('POST /api/finances/paypay-import/find-matches', () => {
+    it('returns the PayPay transaction IDs the user has registered', async () => {
+      const alice = await signedInUser('alice@example.com')
+      const bob = await signedInUser('bob@example.com')
+      await insertTransaction(alice.id, '2026-09-01T01:00:00.000Z', { paypayTransactionId: '0001-TEST_#' })
+      await insertTransaction(alice.id, '2026-09-01T01:00:00.000Z', { paypayTransactionId: '0002-TEST' })
+      await insertTransaction(bob.id, '2026-09-01T01:00:00.000Z', { paypayTransactionId: '0003-TEST' })
+
+      const res = await paypayImportApi(alice)['find-matches'].$post({
+        json: { paypayTransactionIds: ['0001-TEST_#', '0003-TEST'], memos: [] },
+      })
+
+      expect(res.status).toBe(200)
+      expect(await res.json()).toMatchObject({ registeredPaypayTransactionIds: ['0001-TEST_#'] })
+    })
+
+    it('returns the category of the newest expense for each memo', async () => {
+      const alice = await signedInUser('alice@example.com')
+      const categoryA = await insertCategory(alice.id, 'Test category A')
+      const categoryB = await insertCategory(alice.id, 'Test category B')
+      await insertTransaction(alice.id, '2026-09-02T01:00:00.000Z', { memo: 'Test shop A', categoryId: categoryA })
+      await insertTransaction(alice.id, '2026-09-01T01:00:00.000Z', { memo: 'Test shop A', categoryId: categoryB })
+      await insertTransaction(alice.id, '2026-09-01T01:00:00.000Z', { memo: 'Test shop B', categoryId: categoryA })
+      // Shares its minute with the transaction above, so only the ID makes it the newest
+      await insertTransaction(alice.id, '2026-09-01T01:00:00.000Z', { memo: 'Test shop B', categoryId: categoryB })
+      await insertTransaction(alice.id, '2026-09-01T01:00:00.000Z', { memo: 'Test shop C', categoryId: categoryA })
+      await insertTransaction(alice.id, '2026-09-02T01:00:00.000Z', { memo: 'Test shop C' })
+      await insertTransaction(alice.id, '2026-09-01T01:00:00.000Z', { memo: 'Test shop D', categoryId: categoryA })
+
+      const res = await paypayImportApi(alice)['find-matches'].$post({
+        json: { paypayTransactionIds: [], memos: ['Test shop A', 'Test shop B', 'Test shop C'] },
+      })
+
+      expect(res.status).toBe(200)
+      const { latestCategoriesByMemo } = await res.json() as { latestCategoriesByMemo: unknown[] }
+      expect(latestCategoriesByMemo).toHaveLength(3)
+      expect(latestCategoriesByMemo).toEqual(expect.arrayContaining([
+        { memo: 'Test shop A', categoryId: categoryA },
+        { memo: 'Test shop B', categoryId: categoryB },
+        { memo: 'Test shop C', categoryId: null },
+      ]))
+    })
+
+    it('leaves out the categories of income and of other users', async () => {
+      const alice = await signedInUser('alice@example.com')
+      const bob = await signedInUser('bob@example.com')
+      const incomeCategoryId = await insertCategory(alice.id, 'Test category A', 'income')
+      const bobCategoryId = await insertCategory(bob.id, 'Test category B')
+      await insertTransaction(
+        alice.id,
+        '2026-09-01T01:00:00.000Z',
+        { kind: 'income', memo: 'Test shop A', categoryId: incomeCategoryId },
+      )
+      await insertTransaction(bob.id, '2026-09-01T01:00:00.000Z', { memo: 'Test shop A', categoryId: bobCategoryId })
+
+      const res = await paypayImportApi(alice)['find-matches'].$post({
+        json: { paypayTransactionIds: [], memos: ['Test shop A'] },
+      })
+
+      expect(res.status).toBe(200)
+      expect(await res.json()).toMatchObject({ latestCategoriesByMemo: [] })
+    })
+
+    it('accepts 2000 transaction IDs and 2000 memos', async () => {
+      const alice = await signedInUser('alice@example.com')
+      const paypayTransactionIds = Array.from({ length: 2000 }, (_, i) => `${i}-TEST`)
+      const memos = Array.from({ length: 2000 }, (_, i) => `Test shop ${i}`)
+      await insertTransaction(
+        alice.id,
+        '2026-09-01T01:00:00.000Z',
+        { memo: 'Test shop 1999', paypayTransactionId: '1999-TEST' },
+      )
+
+      const res = await paypayImportApi(alice)['find-matches'].$post({ json: { paypayTransactionIds, memos } })
+
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({
+        registeredPaypayTransactionIds: ['1999-TEST'],
+        latestCategoriesByMemo: [{ memo: 'Test shop 1999', categoryId: null }],
+      })
+    })
+
+    it.each([
+      ['null as the body', null, 'The body must be a JSON object'],
+      [
+        'a body without paypayTransactionIds',
+        { memos: [] },
+        'paypayTransactionIds must be an array of at most 2000 transaction IDs',
+      ],
+      [
+        '2001 transaction IDs',
+        { paypayTransactionIds: Array.from({ length: 2001 }, (_, i) => `${i}-TEST`), memos: [] },
+        'paypayTransactionIds must be an array of at most 2000 transaction IDs',
+      ],
+      [
+        'an empty transaction ID',
+        { paypayTransactionIds: [''], memos: [] },
+        'paypayTransactionId must be 1 to 100 letters, digits, -, _, or #, and not only -',
+      ],
+      [
+        'a transaction ID with characters that are not allowed',
+        { paypayTransactionIds: ['1.23E+19'], memos: [] },
+        'paypayTransactionId must be 1 to 100 letters, digits, -, _, or #, and not only -',
+      ],
+      [
+        'a transaction ID of only hyphens',
+        { paypayTransactionIds: ['-'], memos: [] },
+        'paypayTransactionId must be 1 to 100 letters, digits, -, _, or #, and not only -',
+      ],
+      [
+        'a transaction ID over 100 characters',
+        { paypayTransactionIds: ['0'.repeat(101)], memos: [] },
+        'paypayTransactionId must be 1 to 100 letters, digits, -, _, or #, and not only -',
+      ],
+      [
+        'a body without memos',
+        { paypayTransactionIds: [] },
+        'memos must be an array of at most 2000 memos',
+      ],
+      [
+        '2001 memos',
+        { paypayTransactionIds: [], memos: Array.from({ length: 2001 }, (_, i) => `Test shop ${i}`) },
+        'memos must be an array of at most 2000 memos',
+      ],
+      [
+        'a memo over the limit',
+        { paypayTransactionIds: [], memos: ['a'.repeat(201)] },
+        'memo must be at most 200 characters',
+      ],
+    ])('rejects %s', async (_, json, error) => {
+      const alice = await signedInUser('alice@example.com')
+
+      // @ts-expect-error The type rules some of these bodies out, but the server still has to reject them
+      const res = await paypayImportApi(alice)['find-matches'].$post({ json })
+
+      expect(res.status).toBe(400)
+      expect(await res.json()).toEqual({ error })
+    })
+  })
+
   describe('a request body that is not JSON', () => {
     // jsonValidator is attached to each route on its own, so a route taking a JSON body
     // goes unchecked unless it has a row here
@@ -1249,6 +1408,7 @@ describe('/api/finances', () => {
       ['PUT', '/api/finances/categories/1'],
       ['POST', '/api/finances/wallets'],
       ['PUT', '/api/finances/wallets/1'],
+      ['POST', '/api/finances/paypay-import/find-matches'],
     ]
 
     // Sent without the typed client, so that each route needs only a method and a path in the table

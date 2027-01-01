@@ -1,4 +1,4 @@
-import { and, asc, desc, DrizzleQueryError, eq, gte, lt } from 'drizzle-orm'
+import { and, asc, desc, DrizzleQueryError, eq, gte, inArray, lt, sql } from 'drizzle-orm'
 import type { DrizzleD1Database } from 'drizzle-orm/d1'
 
 import { categories, transactions, wallets } from '../db/schema'
@@ -146,6 +146,49 @@ export const deleteWallet = async (db: DrizzleD1Database, userId: number, id: nu
     db.delete(wallets)
       .where(and(eq(wallets.id, id), eq(wallets.userId, userId))),
   ])
+}
+
+// Passes the values as one JSON string so that a query doesn't exceed D1's limit of 100 parameters
+const jsonEach = (values: unknown[]) => sql`json_each(${JSON.stringify(values)})`
+
+export const findPaypayImportMatches = async (
+  db: DrizzleD1Database,
+  userId: number,
+  { paypayTransactionIds, memos }: { paypayTransactionIds: string[], memos: string[] },
+) => {
+  const rankedExpenses = db
+    .select({
+      memo: transactions.memo,
+      categoryId: transactions.categoryId,
+      recencyRank: sql<number>`row_number() over (
+        partition by ${transactions.memo}
+        order by ${transactions.occurredAt} desc, ${transactions.id} desc
+      )`.as('recency_rank'),
+    })
+    .from(transactions)
+    .where(and(
+      eq(transactions.userId, userId),
+      eq(transactions.kind, 'expense'),
+      inArray(transactions.memo, sql`(select value from ${jsonEach(memos)})`),
+    ))
+    .as('ranked_expenses')
+
+  const [registered, latestCategoriesByMemo] = await db.batch([
+    db.select({ paypayTransactionId: sql<string>`${transactions.paypayTransactionId}` })
+      .from(transactions)
+      .where(and(
+        eq(transactions.userId, userId),
+        inArray(transactions.paypayTransactionId, sql`(select value from ${jsonEach(paypayTransactionIds)})`),
+      )),
+    db.select({ memo: rankedExpenses.memo, categoryId: rankedExpenses.categoryId })
+      .from(rankedExpenses)
+      .where(eq(rankedExpenses.recencyRank, 1)),
+  ])
+
+  return {
+    registeredPaypayTransactionIds: registered.map(({ paypayTransactionId }) => paypayTransactionId),
+    latestCategoriesByMemo,
+  }
 }
 
 export const isForeignKeyViolation = (error: unknown) =>
