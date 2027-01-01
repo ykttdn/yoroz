@@ -191,12 +191,12 @@ export const findPaypayImportMatches = async (
   }
 }
 
+// Drizzle wraps the database error in DrizzleQueryError, except for the errors of db.batch
+const unwrapDatabaseError = (error: unknown) =>
+  error instanceof DrizzleQueryError ? error.cause : error
+
 export const isForeignKeyViolation = (error: unknown) =>
-  error instanceof DrizzleQueryError
-  && error.cause !== undefined
-  && error.cause.message.includes('FOREIGN KEY constraint failed')
+  String(unwrapDatabaseError(error)).includes('FOREIGN KEY constraint failed')
 
 export const isUniqueViolation = (error: unknown) =>
-  error instanceof DrizzleQueryError
-  && error.cause !== undefined
-  && error.cause.message.includes('UNIQUE constraint failed')
+  String(unwrapDatabaseError(error)).includes('UNIQUE constraint failed')
